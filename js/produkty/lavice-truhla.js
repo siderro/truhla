@@ -224,18 +224,19 @@ window.Truhla = window.Truhla || {};
   function viko(dil, varovani, p, mv, L, D, yV, To, opts = {}) {
     const Tv = mv.tloustka;
     const Tc = opts.Tc || 0;
-    const pb = p.presahBoky, pp = p.presahPredni;
-    const vD = L + 2 * pb, vS = D - To + pp;
+    const pb = p.presahBoky, pp = p.presahPredni, pz = p.presahZadni || 0;
+    const vD = L + 2 * pb, vS = D - To + pp + pz;
     const otvorMin = Math.max(0, Math.min(150, (D - 2 * Tc - To) / 2));
     const zadMax = Math.max(20, D - Tc - To - SPARA_VIKA - otvorMin);
     const zad = Math.min(p.vikoPevna, zadMax);
-    const pred = vS - zad - SPARA_VIKA;
+    const pred = vS - pz - zad - SPARA_VIKA;
     const zPant = To + zad + SPARA_VIKA;
     const otvor = D - Tc - zPant;
     if (zad < p.vikoPevna) varovani.push(`Pevná část víka zkrácena na ${zaokr(zad)} mm – sklopná část otevře ${zaokr(otvor)} mm hloubky úložného prostoru.`);
     const uhel = zPant >= pred ? 100 : Math.min(100, Math.floor(Math.acos(-zPant / pred) * 180 / Math.PI));
-    dil('Víko – zadní pevná část', mv, vD, zad, 1, [
-      { pos: [-pb, yV, To], size: [vD, Tv, zad] },
+    // zadní přesah prodlouží pevnou část dozadu, pant zůstává na místě
+    dil('Víko – zadní pevná část', mv, vD, zad + pz, 1, [
+      { pos: [-pb, yV, To - pz], size: [vD, Tv, zad + pz] },
     ], { poznamka: 'přišroubovat zespodu k zadní stěně a bokům' });
     dil('Víko – přední sklopná část', mv, vD, pred, 1, [
       { pos: [-pb, yV, zPant], size: [vD, Tv, pred] },

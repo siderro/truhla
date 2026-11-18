@@ -299,3 +299,8 @@ details.menu > summary::-webkit-details-marker { display: none; }
 .cep-dalsi { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 12px; }
 .cep-dalsi figure { margin: 0; }
 .cep-rez-text { fill: #b0402c; font-weight: 700; font-family: system-ui, sans-serif; paint-order: stroke; stroke: var(--panel); }
+.legenda { list-style: none; padding: 0; margin: 6px 0 14px; columns: 2 260px; font-size: 13px; }
+.legenda li { break-inside: avoid; margin-bottom: 2px; }
+.cep-vyrez { fill: none; stroke: #b0402c; stroke-width: 1.5; stroke-dasharray: 6 3; }
+.cep-vyrez-text { fill: #b0402c; font-family: system-ui, sans-serif; font-weight: 600; }
+.cep-kde { margin: 2px 0 8px; font-size: 14px; }

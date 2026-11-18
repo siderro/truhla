@@ -57,7 +57,7 @@ window.Truhla = window.Truhla || {};
 
       const { list, fr, o } = best;
       const w = o.w + kerf, h = o.h + kerf;
-      list.kusy.push({ x: fr.x, y: fr.y, w: o.w, h: o.h, nazev: k.nazev, d: k.d, s: k.s, ref: k });
+      list.kusy.push({ x: fr.x, y: fr.y, w: o.w, h: o.h, nazev: k.nazev, cislo: k.cislo, d: k.d, s: k.s, ref: k });
       list.plocha += k.d * k.s;
       list.volne.splice(list.volne.indexOf(fr), 1);
       const zbW = fr.w - w, zbH = fr.h - h;
@@ -73,7 +73,7 @@ window.Truhla = window.Truhla || {};
     const formaty = formatyZ(mat);
     const { sCenou, cena } = cenik(formaty, plochaF);
     const kusy = [];
-    dily.forEach(d => { for (let i = 0; i < d.pocet; i++) kusy.push({ nazev: d.nazev, d: d.delka, s: d.sirka }); });
+    dily.forEach(d => { for (let i = 0; i < d.pocet; i++) kusy.push({ nazev: d.nazev, cislo: d.cislo, d: d.delka, s: d.sirka }); });
     kusy.sort((a, b) => b.d * b.s - a.d * a.s || Math.max(b.d, b.s) - Math.max(a.d, a.s));
     const nevejde = kusy.filter(k => !formaty.some(f => vejdeSe(k, f)));
     const zbyle = kusy.filter(k => !nevejde.includes(k));
@@ -125,7 +125,7 @@ window.Truhla = window.Truhla || {};
     const plochaDilu = zbyle.reduce((s, k) => s + k.d * k.s, 0);
     const plochaDesek = listy.reduce((s, l) => s + plochaF(l.format), 0);
     return {
-      mat, listy, nevejde, plochaDilu, vyuziti: plochaDesek ? plochaDilu / plochaDesek : 0,
+      mat, dily, listy, nevejde, plochaDilu, vyuziti: plochaDesek ? plochaDilu / plochaDesek : 0,
       cena: sCenou ? naklad(listy) : null, nakup: souhrn(listy.map(l => l.format)), formaty,
     };
   }
@@ -144,7 +144,7 @@ window.Truhla = window.Truhla || {};
     const kusy = [];
     dily.forEach(d => {
       const l = lamely(d, mat, nast);
-      for (let i = 0; i < d.pocet * l.n; i++) kusy.push({ nazev: d.nazev, delka: l.delka });
+      for (let i = 0; i < d.pocet * l.n; i++) kusy.push({ nazev: d.nazev, cislo: d.cislo, delka: l.delka });
     });
     kusy.sort((a, b) => b.delka - a.delka);
     const maxD = formaty[formaty.length - 1].delka;
@@ -177,7 +177,7 @@ window.Truhla = window.Truhla || {};
     const cisteMm = zbyle.reduce((s, k) => s + k.delka, 0);
     const delkaMm = prkna.reduce((s, p) => s + p.delka, 0);
     return {
-      mat, prkna, nevejde, pocetLamel: kusy.length,
+      mat, dily, prkna, nevejde, pocetLamel: kusy.length,
       bm: delkaMm / 1000,
       m3: delkaMm * mat.sirka * mat.tloustka / 1e9,
       odpad: delkaMm ? 1 - cisteMm / delkaMm : 0,
@@ -189,7 +189,7 @@ window.Truhla = window.Truhla || {};
   function spocitej(dily, M, pocet = 1) {
     const nast = M.nastaveni();
     const skupiny = new Map();
-    dily.map(d => Object.assign({}, d, { pocet: d.pocet * pocet })).forEach(d => {
+    dily.map((d, i) => Object.assign({}, d, { pocet: d.pocet * pocet, cislo: i + 1 })).forEach(d => {
       const mat = M.najdi(d.material);
       if (!mat) return;
       if (!skupiny.has(mat.id)) skupiny.set(mat.id, { mat, dily: [] });
@@ -219,6 +219,9 @@ window.Truhla = window.Truhla || {};
     return vysledek;
   }
 
+  // nejdelší popisek, který se vejde do šířky w při velikosti písma fs (odhad šířky znaku 0,56 fs)
+  const vejde = (texty, w, fs) => texty.find(t => t.length * fs * 0.56 <= w) || '';
+
   function svgDeska(mat, list) {
     const F = list.format.formatD, G = list.format.formatS, o = list.format.orez;
     let s = `<svg viewBox="-4 -4 ${F + 8} ${G + 8}" class="svg-deska" role="img" aria-label="Rozložení dílů na desce">`;
@@ -228,8 +231,11 @@ window.Truhla = window.Truhla || {};
       const fs = Math.max(18, Math.min(k.h * 0.2, k.w * 0.075, 64));
       const cx = x + k.w / 2, cy = y + k.h / 2;
       s += `<rect x="${x}" y="${y}" width="${k.w}" height="${k.h}" fill="${esc(mat.barva)}" class="dil"><title>${esc(k.nazev)} ${k.d} × ${k.s}</title></rect>`;
-      s += `<text x="${cx}" y="${cy - fs * 0.6}" font-size="${fs}" text-anchor="middle" dominant-baseline="middle" class="dil-text">${esc(k.nazev)}</text>`;
-      s += `<text x="${cx}" y="${cy + fs * 0.6}" font-size="${fs * 0.9}" text-anchor="middle" dominant-baseline="middle" class="dil-text">${k.d} × ${k.s}</text>`;
+      const nazev = vejde([`${k.cislo}. ${k.nazev}`, `${k.cislo}.`], k.w * 0.94, fs);
+      const rozmer = vejde([`${k.d} × ${k.s}`], k.w * 0.94, fs * 0.9);
+      const dva = nazev && rozmer && k.h > fs * 2.6;
+      if (nazev) s += `<text x="${cx}" y="${dva ? cy - fs * 0.6 : cy}" font-size="${fs}" text-anchor="middle" dominant-baseline="middle" class="dil-text">${esc(nazev)}</text>`;
+      if (dva) s += `<text x="${cx}" y="${cy + fs * 0.6}" font-size="${fs * 0.9}" text-anchor="middle" dominant-baseline="middle" class="dil-text">${rozmer}</text>`;
     }
     return s + '</svg>';
   }
@@ -244,11 +250,21 @@ window.Truhla = window.Truhla || {};
       let x = 0;
       for (const k of p.kusy) {
         s += `<rect x="${x}" y="${y}" width="${k.delka}" height="${rh}" fill="${esc(r.mat.barva)}" class="dil"><title>${esc(k.nazev)} ${k.delka}</title></rect>`;
-        if (k.delka > 160) s += `<text x="${x + k.delka / 2}" y="${y + rh / 2}" font-size="34" text-anchor="middle" dominant-baseline="middle" class="dil-text">${k.delka}</text>`;
+        const t = vejde([`${k.cislo}. ${k.nazev} · ${k.delka}`, `${k.cislo}. · ${k.delka}`, `${k.cislo}.`], k.delka * 0.94, 34);
+        if (t) s += `<text x="${x + k.delka / 2}" y="${y + rh / 2}" font-size="34" text-anchor="middle" dominant-baseline="middle" class="dil-text">${esc(t)}</text>`;
         x += k.delka + T.materialy.nastaveni().prorez;
       }
     });
     return s + '</svg>';
+  }
+
+  // legenda k nákresu: které díly z kusovníku jsou z tohoto materiálu
+  function legenda(r) {
+    const nast = T.materialy.nastaveni();
+    return '<ul class="legenda">' + r.dily.map(d => {
+      const prirez = r.mat.typ === 'rezivo' ? (l => ` · přířez ${l.n > 1 ? `${l.n} lamely × ` : ''}${l.delka} mm`)(lamely(d, r.mat, nast)) : '';
+      return `<li><strong>${d.cislo}.</strong> ${esc(d.nazev)} · ${d.delka} × ${d.sirka} × ${d.tloustka} mm · ${d.pocet} ks${prirez}</li>`;
+    }).join('') + '</ul>';
   }
 
   function vykresli(el, v) {
@@ -295,6 +311,7 @@ window.Truhla = window.Truhla || {};
     const zdroj = T.materialy.zdroj();
     if (sCenou && zdroj) h += `<p class="pozn">Ceny podle katalogu ${esc(zdroj.nazev)} bez DPH, bez slev za balení – ověř aktuální cenu na webu dodavatele.</p>`;
     const n = T.materialy.nastaveni();
+    h += '<p class="pozn">Čísla v nákresech = řádek v kusovníku (legenda pod každým nákresem).</p>';
     h += `<p class="pozn">Prořez pily ${n.prorez} mm · u řeziva přídavek ${n.pridavekDelka} mm na délku a ${n.pridavekSirka} mm na šířku slepovaného panelu (změníš v záložce Materiály a nastavení).</p>`;
 
     v.desky.forEach(r => {
@@ -304,11 +321,11 @@ window.Truhla = window.Truhla || {};
       r.listy.forEach((list, i) => {
         h += `<figure>${svgDeska(r.mat, list)}<figcaption>Deska ${i + 1} / ${r.listy.length} · ${list.format.formatD} × ${list.format.formatS}${r.mat.vlakno ? ' · vlákno vodorovně' : ''}</figcaption></figure>`;
       });
-      h += '</div>';
+      h += '</div>' + legenda(r);
     });
     v.rezivo.forEach(r => {
       if (!r.prkna.length) return;
-      h += `<h3>${esc(r.mat.nazev)} – dělení prken</h3><figure>${svgRezivo(r)}</figure>`;
+      h += `<h3>${esc(r.mat.nazev)} – dělení prken</h3><figure>${svgRezivo(r)}</figure>${legenda(r)}`;
     });
     el.innerHTML = h;
   }

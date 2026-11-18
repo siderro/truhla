@@ -8,7 +8,7 @@ window.Truhla = window.Truhla || {};
   let stav = null;
   let naplanovano = false;
   let popiskyKloubu = ['Otevřít víko', 'Zavřít víko'];
-  let posledniNarez = null;                       // pro export objednávky
+  let posledniVysledek = null, posledniNarez = null;                       // pro export objednávky a kusovníku
   const VYCHOZI_PRODUKT = 'lavice-truhla-luby'; // nejsnazší na ruční výrobu
 
   const produkt = () => T.produkty[stav.produkt];
@@ -372,6 +372,7 @@ window.Truhla = window.Truhla || {};
     const pocet = Math.max(1, Math.round(stav.params.pocet || 1));
     const narez = T.narez.spocitej(v.dily, M, pocet);
     posledniNarez = narez;
+    posledniVysledek = { v, pocet };
     T.kusovnik.vykresli($('tab-kusovnik'), v.dily, M, pocet);
     T.narez.vykresli($('tab-spotreba'), narez);
     T.cepy.vykresli($('tab-cepy'), v.vykresy, pocet);
@@ -599,16 +600,23 @@ window.Truhla = window.Truhla || {};
       e.target.textContent = popiskyKloubu[T.viewer.prepniViko() ? 1 : 0];
     });
     $('btnPohled').addEventListener('click', () => T.viewer.vychoziPohled());
-    // objednávka materiálu jako TXT (tlačítko je v záložce Nákup a nářez, ta se překresluje)
+    // objednávka materiálu a kusovník jako TXT (tlačítka jsou v záložkách, ty se překreslují)
+    const stahniTxt = (text, predpona, projekt) => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+      a.download = `${predpona}-${projekt.replace(/[\\/:*?"<>|]/g, '_')}.txt`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
     $('tab-spotreba').addEventListener('click', e => {
       if (!e.target.closest('[data-akce="objednavka"]') || !posledniNarez) return;
       const projekt = stav.nazev || 'Nový projekt';
-      const text = T.narez.objednavka(posledniNarez, { projekt, vyrobek: produkt().nazev, pocet: posledniNarez.pocet });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-      a.download = `objednavka-${projekt.replace(/[\\/:*?"<>|]/g, '_')}.txt`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      stahniTxt(T.narez.objednavka(posledniNarez, { projekt, vyrobek: produkt().nazev, pocet: posledniNarez.pocet }), 'objednavka', projekt);
+    });
+    $('tab-kusovnik').addEventListener('click', e => {
+      if (!e.target.closest('[data-akce="kusovnik-txt"]') || !posledniVysledek) return;
+      const projekt = stav.nazev || 'Nový projekt', { v, pocet } = posledniVysledek;
+      stahniTxt(T.kusovnik.text(v.dily, M, { projekt, vyrobek: produkt().nazev, souhrn: v.souhrn, pocet }), 'kusovnik', projekt);
     });
     // figurína člověka pro měřítko vedle výrobku – volba se pamatuje v prohlížeči
     const popisPostav = () => { $('btnPostavy').textContent = T.viewer.postavyVidet() ? 'Skrýt postavu' : 'Ukázat postavu'; };

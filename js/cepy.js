@@ -4,6 +4,7 @@ window.Truhla = window.Truhla || {};
 // drážky světle. Odpad je obdélník {x, y, w, h}, nebo mnohoúhelník {pts: [[x, y], …]} (šikmý řez).
 // uhly = [{x, y, od, do, text}]: oblouk ve vrcholu [x, y] od směru `od` do `do` (° proti směru hodinek od osy x).
 // pohledy = další pohledy na tentýž díl (stejná stavba: W, H, odpad, dlaby, drazky, uhly, kotyX, kotyY, nazev).
+// kde = kde díl ve výrobku sedí (volitelně); detailPopis = vlastní popisek detailu, obsah detailu se doplní sám.
 (function (T) {
   'use strict';
   let idSvg = 0;
@@ -11,7 +12,7 @@ window.Truhla = window.Truhla || {};
   const fmt = x => (Math.round(x * 10) / 10).toLocaleString('cs-CZ');
 
   // v = výkres, oblast = výřez dílu {w, h} od levého dolního rohu, koty = kreslit kóty
-  function svg(v, oblast, koty) {
+  function svg(v, oblast, koty, vyrez) {
     const id = 'c' + (++idSvg);
     const { w, h } = oblast;
     const f = Math.max(w, h) / (koty ? 24 : 45);      // základní velikost písma v mm
@@ -32,6 +33,12 @@ window.Truhla = window.Truhla || {};
     (v.drazky || []).forEach(o => { s += r(o, 'cep-drazka'); });
     v.dlaby.forEach(o => { s += r(o, 'cep-dlab'); });   // dlab je hlubší než drážka – kreslit navrch
     s += '</g>';
+    if (vyrez) {
+      // v celkovém pohledu čárkovaně vyznačit, kde je zvětšený detail
+      const f2 = Math.max(v.W, v.H) / 45;
+      s += `<rect x="0" y="${Y(vyrez.h)}" width="${vyrez.w}" height="${vyrez.h}" class="cep-vyrez" vector-effect="non-scaling-stroke"/>`;
+      s += `<text x="${vyrez.w + f2 * 0.4}" y="${Y(vyrez.h) + f2 * 1.2}" font-size="${f2 * 1.6}" class="cep-vyrez-text">detail</text>`;
+    }
     if (w < v.W || h < v.H) {
       // naznačení, že díl pokračuje
       if (w < v.W) s += `<line x1="${w}" y1="0" x2="${w}" y2="${h}" class="cep-lom" vector-effect="non-scaling-stroke"/>`;
@@ -131,13 +138,38 @@ window.Truhla = window.Truhla || {};
     return h + '</tbody></table></div>';
   }
 
+  // co je ve zvětšeném detailu: která část dílu a jaké operace v ní
+  function obsahDetailu(v) {
+    const d = v.detail, cely = d.w >= v.W - 0.5, plna = d.h >= v.H - 0.5;
+    const misto = cely && plna ? 'celý díl' : plna ? `levý konec – prvních ${fmt(d.w)} mm délky`
+      : cely ? `spodní okraj – ${fmt(d.h)} mm od spodní hrany` : `levý dolní roh – ${fmt(d.w)} × ${fmt(d.h)} mm`;
+    const obal = o => {
+      if (!o.pts) return o;
+      const xs = o.pts.map(p => p[0]), ys = o.pts.map(p => p[1]);
+      return { x: Math.min(...xs), y: Math.min(...ys) };
+    };
+    const vDetailu = o => { const b = obal(o); return b.x < d.w - 0.01 && b.y < d.h - 0.01; };
+    const co = [];
+    const nOdpad = v.odpad.filter(vDetailu).length, nDlab = v.dlaby.filter(vDetailu).length;
+    if (nOdpad) co.push(tvar(nOdpad, 'výřez (ŘEŽ)', 'výřezy (ŘEŽ)', 'výřezů (ŘEŽ)'));
+    if (nDlab) co.push(tvar(nDlab, 'dlab', 'dlaby', 'dlabů'));
+    // drážka může mít co (pro co je) nebo vlastní popis (např. lůžko kreslené jako neprůchozí drážka)
+    const dr = (v.drazky || []).filter(vDetailu);
+    co.push(...new Set(dr.filter(o => o.popis).map(o => o.popis)));
+    const bezPopisu = dr.filter(o => !o.popis), pojmenovane = [...new Set(bezPopisu.filter(o => o.co).map(o => o.co))];
+    if (pojmenovane.length) co.push(`drážka pro ${pojmenovane.join(' a ')}`);
+    else if (bezPopisu.length) co.push(tvar(bezPopisu.length, 'drážka', 'drážky', 'drážek'));
+    if ((v.uhly || []).some(u => u.x < d.w && u.y < d.h) || (v.sikmych && v.odpad.some(o => o.pts && vDetailu(o)))) co.push('šikmý řez');
+    return { misto, co: co.join(', ') };
+  }
+
   // pocet = počet výrobků; kusy dílů a operací se násobí
   function vykresli(el, vykresy, pocet = 1) {
     if (!vykresy || !vykresy.length) { el.innerHTML = '<p class="pozn">Tento výrobek nemá čepy ani šikmé řezy – všechny díly se řežou kolmo.</p>'; return; }
     const drazky = vykresy.some(v => v.drazky && v.drazky.length);
     const sikme = vykresy.some(v => v.sikmych);
     let h = '<p class="pozn">Šrafovaně s nápisem ŘEŽ = odpad k vyřezání, tmavě = průchozí dlab' + (drazky ? ', světle čárkovaně = drážka (neprůchozí)' : '')
-      + (sikme ? ', modrý oblouk = úhel šikmého řezu' : '') + '. Kóty v mm od levé a spodní hrany (u dna od levé a přední). Vlevo celý díl, vpravo zvětšený levý dolní roh. Pod obrázky je postup krok za krokem a tabulka značek.</p>';
+      + (sikme ? ', modrý oblouk = úhel šikmého řezu' : '') + '. Kóty v mm od levé a spodní hrany (u dna od levé a přední). Vlevo celý díl s čárkovaně vyznačeným místem detailu, vpravo zvětšený detail. Pod obrázky je postup krok za krokem a tabulka značek.</p>';
 
     // souhrn všech operací
     let celkemVyrezu = 0, celkemDlabu = 0, celkemDrazek = 0, celkemSikmych = 0;
@@ -164,9 +196,12 @@ window.Truhla = window.Truhla || {};
           odpad: v.odpad, dlaby: v.dlaby, drazky: v.drazky, kotyX: kx, kotyY: ky }].concat(v.pohledy || []) });
       }
       const nasob = pocet > 1 ? ` <span class="pozn">(${v.ks} × ${tvar(pocet, 'výrobek', 'výrobky', 'výrobků')})</span>` : '';
+      const det = obsahDetailu(v), jenCast = det.misto !== 'celý díl';
+      const popisDetailu = (v.detailPopis || `Detail: ${det.misto}`) + (det.co ? ` · je v něm: ${det.co}` : '');
       h += `<section class="cep-vykres"><h3>${esc(v.nazev)} – ${ks} ks${nasob} <span class="pozn">· ${fmt(v.W)} × ${fmt(v.H)} mm</span></h3>`
-        + `<div class="cep-pohledy"><figure class="cep-celek">${svg(v, { w: v.W, h: v.H }, false)}<figcaption>Celý díl ${fmt(v.W)} × ${fmt(v.H)} mm</figcaption></figure>`
-        + `<figure class="cep-detail">${svg(v, v.detail, true)}<figcaption>${esc(v.detailPopis || 'Detail levého dolního rohu')}</figcaption></figure></div>`
+        + (v.kde ? `<p class="cep-kde"><strong>Kde je:</strong> ${esc(v.kde)}</p>` : '')
+        + `<div class="cep-pohledy"><figure class="cep-celek">${svg(v, { w: v.W, h: v.H }, false, jenCast ? v.detail : null)}<figcaption>Celý díl ${fmt(v.W)} × ${fmt(v.H)} mm${jenCast ? ' · čárkovaně = místo detailu' : ''}</figcaption></figure>`
+        + `<figure class="cep-detail">${svg(v, v.detail, true)}<figcaption>${esc(popisDetailu)}</figcaption></figure></div>`
         + ((v.pohledy || []).length ? `<div class="cep-dalsi">${v.pohledy.map(p => `<figure>${svg(Object.assign({ odpad: [], dlaby: [] }, p, { barva: v.barva }), { w: p.W, h: p.H }, true)}<figcaption>${esc(p.nazev)}</figcaption></figure>`).join('')}</div>` : '')
         + (v.postup ? `<h4>Postup</h4><ol class="cep-postup">${v.postup.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : '')
         + `<ul class="cep-popis">${v.popis.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`
