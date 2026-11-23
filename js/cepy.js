@@ -2,6 +2,7 @@ window.Truhla = window.Truhla || {};
 
 // Výkresy čepů a šikmých řezů: celkový pohled na díl + zvětšený roh s kótami. Odpad šrafovaně, dlaby tmavě,
 // drážky světle. Odpad je obdélník {x, y, w, h}, nebo mnohoúhelník {pts: [[x, y], …]} (šikmý řez).
+// otvory = [{x, y, d}]: kruhové otvory (vruty, kolíky) – kreslí se jako kroužek, nepočítají se do práce na spojích.
 // uhly = [{x, y, od, do, text}]: oblouk ve vrcholu [x, y] od směru `od` do `do` (° proti směru hodinek od osy x).
 // pohledy = další pohledy na tentýž díl (stejná stavba: W, H, odpad, dlaby, drazky, uhly, kotyX, kotyY, nazev).
 // kde = kde díl ve výrobku sedí (volitelně); detailPopis = vlastní popisek detailu, obsah detailu se doplní sám.
@@ -32,6 +33,7 @@ window.Truhla = window.Truhla || {};
     v.odpad.forEach(o => { s += r(o, 'cep-odpad-pozadi') + r(o, 'cep-odpad').replace('class="cep-odpad"', `class="cep-odpad" fill="url(#${id}s)"`); });
     (v.drazky || []).forEach(o => { s += r(o, 'cep-drazka'); });
     v.dlaby.forEach(o => { s += r(o, 'cep-dlab'); });   // dlab je hlubší než drážka – kreslit navrch
+    (v.otvory || []).forEach(o => { s += `<circle cx="${o.x}" cy="${Y(o.y)}" r="${o.d / 2}" class="cep-otvor" vector-effect="non-scaling-stroke"/>`; });
     s += '</g>';
     if (vyrez) {
       // v celkovém pohledu čárkovaně vyznačit, kde je zvětšený detail
@@ -153,6 +155,8 @@ window.Truhla = window.Truhla || {};
     const nOdpad = v.odpad.filter(vDetailu).length, nDlab = v.dlaby.filter(vDetailu).length;
     if (nOdpad) co.push(tvar(nOdpad, 'výřez (ŘEŽ)', 'výřezy (ŘEŽ)', 'výřezů (ŘEŽ)'));
     if (nDlab) co.push(tvar(nDlab, 'dlab', 'dlaby', 'dlabů'));
+    const nOtv = (v.otvory || []).filter(o => o.x < d.w - 0.01 && o.y < d.h - 0.01).length;
+    if (nOtv) co.push(tvar(nOtv, 'otvor pro vrut či kolík', 'otvory pro vruty či kolíky', 'otvorů pro vruty či kolíky'));
     // drážka může mít co (pro co je) nebo vlastní popis (např. lůžko kreslené jako neprůchozí drážka)
     const dr = (v.drazky || []).filter(vDetailu);
     co.push(...new Set(dr.filter(o => o.popis).map(o => o.popis)));
@@ -168,8 +172,9 @@ window.Truhla = window.Truhla || {};
     if (!vykresy || !vykresy.length) { el.innerHTML = '<p class="pozn">Tento výrobek nemá čepy ani šikmé řezy – všechny díly se řežou kolmo.</p>'; return; }
     const drazky = vykresy.some(v => v.drazky && v.drazky.length);
     const sikme = vykresy.some(v => v.sikmych);
+    const otvory = vykresy.some(v => (v.otvory || []).length || (v.pohledy || []).some(p => (p.otvory || []).length));
     let h = '<p class="pozn">Šrafovaně s nápisem ŘEŽ = odpad k vyřezání, tmavě = průchozí dlab' + (drazky ? ', světle čárkovaně = drážka (neprůchozí)' : '')
-      + (sikme ? ', modrý oblouk = úhel šikmého řezu' : '') + '. Kóty v mm od levé a spodní hrany (u dna od levé a přední). Vlevo celý díl s čárkovaně vyznačeným místem detailu, vpravo zvětšený detail. Pod obrázky je postup krok za krokem a tabulka značek.</p>';
+      + (sikme ? ', modrý oblouk = úhel šikmého řezu' : '') + (otvory ? ', kroužek = otvor pro vrut nebo kolík' : '') + '. Kóty v mm od levé a spodní hrany (u dna od levé a přední). Vlevo celý díl s čárkovaně vyznačeným místem detailu, vpravo zvětšený detail. Pod obrázky je postup krok za krokem a tabulka značek.</p>';
 
     // souhrn všech operací
     let celkemVyrezu = 0, celkemDlabu = 0, celkemDrazek = 0, celkemSikmych = 0;

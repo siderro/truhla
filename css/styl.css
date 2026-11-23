@@ -223,6 +223,7 @@ figcaption { color: var(--tlumeny); font-size: 12px; margin-top: 4px; }
 .cep-odpad { stroke: #b0402c; stroke-width: 1; stroke-dasharray: 4 3; }
 .srafa { stroke: #b0402c; stroke-width: 1; }
 .cep-dlab { fill: #3d3127; stroke: #3d3127; stroke-width: 1; }
+.cep-otvor { fill: rgba(61, 49, 39, 0.35); stroke: #3d3127; stroke-width: 1; }
 .cep-drazka { fill: rgba(255, 255, 255, 0.45); stroke: #2f5f8a; stroke-width: 1; stroke-dasharray: 5 3; }
 .cep-lom { stroke: var(--tlumeny); stroke-width: 1; stroke-dasharray: 8 4; }
 .kota { stroke: var(--text); stroke-width: 1; }
@@ -233,6 +234,7 @@ figcaption { color: var(--tlumeny); font-size: 12px; margin-top: 4px; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .uspora { color: #7fcf8a; }
   :root:not([data-theme="light"]) .cep-dlab { fill: #0f0c0a; stroke: #0f0c0a; }
+  :root:not([data-theme="light"]) .cep-otvor { fill: rgba(15, 12, 10, 0.5); stroke: #0f0c0a; }
 }
 @media (max-width: 860px) { .cep-pohledy { grid-template-columns: 1fr; } }
 .cep-vykres h4 { margin: 14px 0 6px; font-size: 13px; }
