@@ -47,6 +47,7 @@
       <div id="scena"></div>
       <div class="nahled-ovladani">
         <button id="btnViko">Otevřít víko</button>
+        <button id="btnRozlozit" title="Rozestoupit díly od sebe – vidět čepy, dlaby a drážky">Rozložit</button>
         <button id="btnPostavy" title="Silueta člověka 180 cm pro porovnání velikosti">Skrýt postavu</button>
         <button id="btnPohled">Výchozí pohled</button>
       </div>
@@ -75,22 +76,25 @@
 <script src="js/produkty/lavice-truhla-luby.js?v=7"></script>
 <script src="js/produkty/drevnik.js?v=7"></script>
 <script src="js/produkty/koza.js?v=7"></script>
-<script src="js/produkty/lavice-ram.js?v=10"></script>
-<script src="js/produkty/lavice-ram-montaz.js?v=1"></script>
+<script src="js/produkty/lavice-ram.js?v=11"></script>
+<script src="js/produkty/lavice-ram-montaz.js?v=2"></script>
 <script src="js/produkty/obytny-ram.js?v=2"></script>
-<script src="js/narez.js?v=8"></script>
-<script src="js/kusovnik.js?v=9"></script>
+<script src="js/narez.js?v=10"></script>
+<script src="js/kusovnik.js?v=11"></script>
 <script src="js/cepy.js?v=10"></script>
+<script src="js/pdf.js?v=4"></script>
 <script src="js/ulozeni.js?v=7"></script>
-<script src="js/viewer3d.js?v=8"></script>
-<script src="js/app.js?v=9"></script>
+<script src="js/viewer3d.js?v=10"></script>
+<script src="js/app.js?v=12"></script>
 <script type="module">
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
   import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+  import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
   window.Truhla.THREE = THREE;
   window.Truhla.OrbitControls = OrbitControls;
   window.Truhla.ConvexGeometry = ConvexGeometry;
+  window.Truhla.mergeGeometries = mergeGeometries;
   window.Truhla.viewer.start();
 </script>
 </body>

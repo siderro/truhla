@@ -13,6 +13,40 @@ window.Truhla = window.Truhla || {};
   const RAMENO = 10;                               // osazení čepu lubu nahoře a dole
   const DNO_POD_HORNI = 10;                        // drážka pro dno pod horní plochou dolního lubu
 
+  // 3D spoje pro rozložený pohled (viz viewer3d: b.cepy, b.odebrat). Příčka b leží v líci se sloupky zvenku:
+  // kvádr v jejích souřadnicích – po délce a0 + da, od vnějšího líce t0 + dt, světová výška y0 + dy.
+  function vPricce(b, a0, da, t0, dt, y0, dy) {
+    const a = b.size[0] > b.size[2] ? 0 : 2, t = 2 - a, pos = [], size = [];
+    pos[a] = a0; size[a] = da;
+    pos[t] = b.pos[t] < 1 ? b.pos[t] + t0 : b.pos[t] + b.size[t] - t0 - dt; size[t] = dt;   // vnější líc na 0 nebo na L / D
+    pos[1] = y0; size[1] = dy;
+    return { pos, size };
+  }
+  const prekryva = (k, b) => [0, 1, 2].every(i => k.pos[i] < b.pos[i] + b.size[i] && k.pos[i] + k.size[i] > b.pos[i]);
+  const vyrez = (boxy, k) => boxy.forEach(b => { if (prekryva(k, b)) (b.odebrat = b.odebrat || []).push(k); });
+  // čepy (o.cep, o.hl, o.tc, o.oC, o.rameno) nebo kolíky (o.kolik = { d, zK, hK: { x, z } }) na obou koncích
+  // příček, dlaby / otvory v sloupcích; vruty nic
+  function spojeRamu(sloupky, pricky, o) {
+    for (const b of pricky) {
+      const a = b.size[0] > b.size[2] ? 0 : 2;
+      for (const [x, ven] of [[b.pos[a], -1], [b.pos[a] + b.size[a], 1]]) {
+        const od = d => (ven < 0 ? [x - d, d] : [x, d]);
+        b.cepy = b.cepy || [];
+        if (o.cep) {
+          b.cepy.push(vPricce(b, ...od(o.cep), o.oC, o.tc, b.pos[1] + o.rameno, b.size[1] - 2 * o.rameno));
+          vyrez(sloupky, vPricce(b, ...od(o.hl), o.oC, o.tc, b.pos[1] + o.rameno, b.size[1] - 2 * o.rameno));
+        } else if (o.kolik) {
+          const { d, zK, hK } = o.kolik;
+          hK[a === 0 ? 'x' : 'z'].forEach(h => {
+            b.cepy.push(vPricce(b, ...od(15), zK - d / 2, d, b.pos[1] + h - d / 2, d));
+            vyrez(sloupky, vPricce(b, ...od(17), zK - d / 2, d, b.pos[1] + h - d / 2, d));
+          });
+        }
+      }
+    }
+  }
+  Object.assign(T.truhla, { vPricce, vyrez, spojeRamu });
+
   T.produkty['lavice-ram'] = {
     id: 'lavice-ram',
     nazev: 'Rámová lavice',
@@ -128,6 +162,24 @@ window.Truhla = window.Truhla || {};
       lubX(`Dolní ${nT} – přední a zadní`, yL0, pD);
       lubZ(`Dolní ${nT} – boční`, yL0, pD);
 
+      // 3D spoje: čepy / kolíky, dlaby, drážky pro stěny v lubech (horní zespodu, dolní shora) a v sloupcích mezi
+      // luby, drážka pro dno na vnitřním líci dolních lubů
+      const sloupky = dily[0].boxy, [hX, hZ, dX, dZ] = dily.slice(1, 5).map(d => d.boxy);
+      spojeRamu(sloupky, [...hX, ...hZ, ...dX, ...dZ], { cep, hl: cep + 2, tc, oC, rameno: RAMENO, kolik: koliky && { d: KOL, zK, hK } });
+      const a = b => (b.size[0] > b.size[2] ? 0 : 2);
+      [...hX, ...hZ].forEach(b => { b.odebrat = [vPricce(b, b.pos[a(b)] - cep, b.size[a(b)] + 2 * cep, oG, gw, yH0, hd)]; });
+      [...dX, ...dZ].forEach(b => {
+        b.odebrat = [vPricce(b, b.pos[a(b)] - cep, b.size[a(b)] + 2 * cep, oG, gw, yL1 - hd, hd),
+          vPricce(b, b.pos[a(b)], b.size[a(b)], lt - hd, hd, yDno - v, gd)];
+      });
+      sloupky.forEach(b => {
+        const vlevo = b.pos[0] < 1, vzadu = b.pos[2] < 1, y0 = yL1 - hd, dy = hSvetla + 2 * hd;
+        b.odebrat = (b.odebrat || []).concat([
+          { pos: [vlevo ? s - hd : b.pos[0], y0, vzadu ? oG : D - oG - gw], size: [hd, dy, gw] },   // k přední / zadní stěně
+          { pos: [vlevo ? oG : L - oG - gw, y0, vzadu ? s - hd : b.pos[2]], size: [gw, dy, hd] },   // k boční stěně
+        ]);
+      });
+
       // --- Stěny: desky v drážkách ---
       const zW = oG + v;                              // vnější líc desky od vnějšího líce rámu
       const hW = hSvetla + 2 * (hd - v);
@@ -144,7 +196,9 @@ window.Truhla = window.Truhla || {};
       // --- Dno: v drážkách dolních lubů, rohy zastřižené kolem sloupků ---
       const dL = L - 2 * lt + 2 * (hd - v), dD = D - 2 * lt + 2 * (hd - v);
       const roh = s - lt + hd - v;
-      dil('Dno', mD, dL, dD, 1, [{ pos: [lt - hd + v, yDno, lt - hd + v], size: [dL, Td, dD] }],
+      const d0 = lt - hd + v;
+      dil('Dno', mD, dL, dD, 1, [{ pos: [d0, yDno, d0], size: [dL, Td, dD],
+        odebrat: [[d0, d0], [d0 + dL - roh, d0], [d0, d0 + dD - roh], [d0 + dL - roh, d0 + dD - roh]].map(([x, z]) => ({ pos: [x, yDno, z], size: [roh, Td, roh] })) }],
         { poznamka: `v drážkách ${zaokr(gd)} × ${hd} mm v dolních ${tupy ? 'příčkách' : 'lubech'}, ${DNO_POD_HORNI} mm pod horní plochou; rohy vyříznout ${zaokr(roh)} × ${zaokr(roh)} mm kolem sloupků` });
       if (yDno - yL0 < 10) varovani.push('Pod drážkou pro dno zůstane v dolním lubu méně než 10 mm dřeva – zvol vyšší lub nebo tenčí dno.');
 
@@ -196,7 +250,14 @@ window.Truhla = window.Truhla || {};
           { poznamka: `${pozn}; čela na sraz do sloupků + 2 vruty šikmo do sloupku z každého konce` });
         dil('Lub (prkno) – boční', mV, sD, bw, 2, [{ pos: [lt - bt, yP, s], size: [bt, bw, sD] }, { pos: [L - lt, yP, s], size: [bt, bw, sD] }],
           { poznamka: `${pozn}; čela na sraz do sloupků + 2 vruty šikmo do sloupku z každého konce` });
-        dil('Lub (prkno) – zadní, vyšší', mV, sL + 2 * c, bwZ, 1, [{ pos: [s, yPZ, lt - bt], size: [sL, bwZ, bt] }],
+        // rybinový čep: u konce (hluboko v sloupku) R od hran, u ramene R + k → šikmé roviny nahoře a dole;
+        // lůžko v sloupku otevřené dovnitř lavice (od roviny prkna po vnitřní líc sloupku)
+        const yb = yPZ + R, yt = yPZ + bwZ - R;
+        const rybina = (xR, ven) => ({ pos: [ven < 0 ? xR - c : xR, yb, lt - bt], size: [c, yt - yb, bt],
+          rez: [[-ven * k, c, 0, -ven * k * xR + c * (yt - k)], [-ven * k, -c, 0, -ven * k * xR - c * (yb + k)]] });
+        vyrez(sloupky, { pos: [s - c, yb, lt - bt], size: [c, yt - yb, s - lt + bt] });
+        vyrez(sloupky, { pos: [L - s, yb, lt - bt], size: [c, yt - yb, s - lt + bt] });
+        dil('Lub (prkno) – zadní, vyšší', mV, sL + 2 * c, bwZ, 1, [{ pos: [s, yPZ, lt - bt], size: [sL, bwZ, bt], cepy: [rybina(s, -1), rybina(L - s, 1)] }],
           { poznamka: `${pozn}; na koncích rybinový čep ${zaokr(c)} mm zapuštěný do zadních sloupků, klížit – drží zadní sloupky u sebe` });
       }
 

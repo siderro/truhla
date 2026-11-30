@@ -157,10 +157,8 @@ window.Truhla = window.Truhla || {};
       const dX = lt + Tw + v, dL = L - 2 * dX, dD = D - 2 * dX;
       const roh = Math.max(0, s - lt - Tw + v);
       if (dD <= 2 * bLi + 20) varovani.push(`Dno je úzké (${cs(dD)} mm) – lišty ${bLi} mm zabírají skoro celou šířku; zvol užší lištu.`);
-      const dnoBoxy = roh ? [
-        { pos: [dX + roh, yDno, dX], size: [dL - 2 * roh, Td, dD] },
-        { pos: [dX, yDno, dX + roh], size: [roh, Td, dD - 2 * roh] }, { pos: [L - dX - roh, yDno, dX + roh], size: [roh, Td, dD - 2 * roh] },
-      ] : [{ pos: [dX, yDno, dX], size: [dL, Td, dD] }];
+      const dnoBoxy = [{ pos: [dX, yDno, dX], size: [dL, Td, dD],
+        odebrat: roh ? [[dX, dX], [L - dX - roh, dX], [dX, D - dX - roh], [L - dX - roh, D - dX - roh]].map(([x, z]) => ({ pos: [x, yDno, z], size: [roh, Td, roh] })) : [] }];
       dil('Dno', mD, dL, dD, 1, dnoBoxy,
         { poznamka: `volně na lištách, nelepit, lícuje s horní plochou dolních příček${roh ? `; rohy vyříznout ${cs(roh)} × ${cs(roh)} mm kolem sloupků` : ''}` });
 
@@ -183,11 +181,15 @@ window.Truhla = window.Truhla || {};
       const kLo = 4 + KOL, kHi = lh - 4 - KOL, kKrok = (kHi - kLo) / 3;
       const hK = { x: [kLo, kLo + 2 * kKrok], z: [kLo + kKrok, kHi] };   // výšky od spodní plochy příčky, vystřídané
       if (koliky && kKrok < KOL) varovani.push(`Příčka ${lh} mm je na dva kolíky nízká – zvol vyšší příčku nebo spoj vruty.`);
+      // 3D spoje (rozložený pohled): čepy a dlaby nebo kolíky a otvory
+      const tcC = Math.max(8, 2 * Math.round(lt / 6));
+      T.truhla.spojeRamu(dily[0].boxy, dily[1].boxy.concat(dily[2].boxy),
+        { cep, hl: cep + 2, tc: tcC, oC: Math.round((lt - tcC) / 2), rameno: RAMENO, kolik: koliky && { d: KOL, zK, hK } });
 
       // --- Rám: příčky ---
       const popisPricka = sv => `Délka ${cs(sv + 2 * cep)} mm${cep ? ` = světlost ${cs(sv)} mm + 2 čepy ${cep} mm` : ' = světlost mezi sloupky, oba konce kolmo'}. Horní a dolní příčka jsou stejné, bez drážek. Pohled na vnitřní líc.`;
       if (cep) {
-        const tc = Math.max(8, 2 * Math.round(lt / 6)), oC = Math.round((lt - tc) / 2), hl = cep + 2;
+        const tc = tcC, oC = Math.round((lt - tc) / 2), hl = cep + 2;
         const prekryv = Math.max(0, oC + tc - (s - hl));
         const ramena = W => [{ x: 0, y: 0, w: cep, h: RAMENO }, { x: 0, y: lh - RAMENO, w: cep, h: RAMENO },
           { x: W - cep, y: 0, w: cep, h: RAMENO }, { x: W - cep, y: lh - RAMENO, w: cep, h: RAMENO }];

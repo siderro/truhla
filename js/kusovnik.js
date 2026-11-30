@@ -24,7 +24,7 @@ window.Truhla = window.Truhla || {};
   function vykresli(el, dily, M, pocetVyrobku = 1, kovani) {
     const nast = M.nastaveni();
     let ks = 0, plocha = 0; // na jeden výrobek
-    let h = '<p><button type="button" class="primarni" data-akce="kusovnik-txt" title="Kusovník jako textový soubor – k vytištění nebo do dílny">Stáhnout kusovník (TXT)</button></p>';
+    let h = '<p><button type="button" class="primarni" data-akce="kusovnik-txt" title="Kusovník jako textový soubor – k vytištění nebo do dílny">Stáhnout kusovník (TXT)</button> <button type="button" data-akce="kusovnik-pdf" title="Kusovník jako PDF – uloží se rovnou do Stažených souborů">Stáhnout PDF</button></p>';
     h += '<table class="tabulka"><thead><tr><th>#</th><th>Díl</th><th>Materiál</th>'
       + '<th class="c">Délka</th><th class="c">Šířka</th><th class="c">Tl.</th><th class="c">Ks</th>' + (pocetVyrobku > 1 ? `<th class="c">Ks × ${pocetVyrobku}</th>` : '') + '<th class="c">m²</th><th>Poznámka</th></tr></thead><tbody>';
     dily.forEach((d, i) => {

@@ -287,7 +287,7 @@ window.Truhla = window.Truhla || {};
       return sCenou ? `<td class="c">${r.cena !== null ? cislo(r.cena) + ' Kč' : '—'}</td>` : '';
     };
 
-    let h = '<p><button type="button" class="primarni" data-akce="objednavka" title="Textový soubor s kódy položek, počty, cenami a nářezovým seznamem desek – k poslání do obchodu">Stáhnout objednávku (TXT)</button></p>';
+    let h = '<p><button type="button" class="primarni" data-akce="objednavka" title="Textový soubor s kódy položek, počty, cenami a nářezovým seznamem desek – k poslání do obchodu">Stáhnout objednávku (TXT)</button> <button type="button" data-akce="objednavka-pdf" title="Nákup i nářezové plány jako PDF – uloží se rovnou do Stažených souborů">Stáhnout PDF</button></p>';
     h += v.pocet > 1 ? `<p><strong>Výpočet pro ${v.pocet} výrobků najednou</strong> – díly všech kusů jsou nařezané společně.</p>` : '';
     h += '<table class="tabulka"><thead><tr><th>Materiál</th><th>Nákup</th><th>Detail</th>'
       + (sCenou ? '<th class="c">Cena bez DPH</th>' : '')

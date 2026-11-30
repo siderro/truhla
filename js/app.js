@@ -602,6 +602,9 @@ window.Truhla = window.Truhla || {};
       e.target.textContent = popiskyKloubu[T.viewer.prepniViko() ? 1 : 0];
     });
     $('btnPohled').addEventListener('click', () => T.viewer.vychoziPohled());
+    $('btnRozlozit').addEventListener('click', e => {
+      e.target.textContent = T.viewer.prepniRozlozeni() ? 'Složit' : 'Rozložit';
+    });
     // objednávka materiálu a kusovník jako TXT (tlačítka jsou v záložkách, ty se překreslují)
     const stahniTxt = (text, predpona, projekt) => {
       const a = document.createElement('a');
@@ -610,13 +613,32 @@ window.Truhla = window.Truhla || {};
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     };
+    // PDF ke stažení (bez tiskového dialogu): obsah záložky převede T.pdf, hlavička jako u TXT
+    const stahniPdf = async (tab, nadpis, predpona) => {
+      const projekt = stav.nazev || 'Nový projekt', { v, pocet } = posledniVysledek;
+      toast('Připravuji PDF…');
+      try {
+        await T.pdf.stahni($(tab), {
+          nadpis: `${nadpis} – ${projekt}`,
+          radky: [`Výrobek: ${produkt().nazev}${pocet > 1 ? ` (${pocet} ks)` : ''}`, ...(v.souhrn ? [`Rozměry: ${v.souhrn}`] : []), `Datum: ${new Date().toLocaleDateString('cs-CZ')}`],
+          soubor: `${predpona}-${projekt.replace(/[\\/:*?"<>|]/g, '_')}.pdf`,
+        });
+        toast('PDF uloženo do Stažených souborů');
+      } catch (err) {
+        toast('PDF se nepodařilo vytvořit: ' + err.message);
+      }
+    };
     $('tab-spotreba').addEventListener('click', e => {
-      if (!e.target.closest('[data-akce="objednavka"]') || !posledniNarez) return;
+      if (!posledniNarez) return;
+      if (e.target.closest('[data-akce="objednavka-pdf"]')) { stahniPdf('tab-spotreba', 'Nákup a nářez', 'nakup-narez'); return; }
+      if (!e.target.closest('[data-akce="objednavka"]')) return;
       const projekt = stav.nazev || 'Nový projekt';
       stahniTxt(T.narez.objednavka(posledniNarez, { projekt, vyrobek: produkt().nazev, pocet: posledniNarez.pocet }), 'objednavka', projekt);
     });
     $('tab-kusovnik').addEventListener('click', e => {
-      if (!e.target.closest('[data-akce="kusovnik-txt"]') || !posledniVysledek) return;
+      if (!posledniVysledek) return;
+      if (e.target.closest('[data-akce="kusovnik-pdf"]')) { stahniPdf('tab-kusovnik', 'Kusovník', 'kusovnik'); return; }
+      if (!e.target.closest('[data-akce="kusovnik-txt"]')) return;
       const projekt = stav.nazev || 'Nový projekt', { v, pocet } = posledniVysledek;
       stahniTxt(T.kusovnik.text(vyrobni(v.dily), M, { projekt, vyrobek: produkt().nazev, souhrn: v.souhrn, pocet, kovani: v.kovani }), 'kusovnik', projekt);
     });

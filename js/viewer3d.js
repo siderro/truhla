@@ -1,12 +1,16 @@
 window.Truhla = window.Truhla || {};
 
 // Zjednodušený 3D model: každý díl = kvádr (volitelně natočený kolem středu o rot = [x, y, z] v radiánech,
-// volitelně seříznutý rovinami rez – šikmé konce). Three.js se načítá z CDN (viz index.html).
+// volitelně seříznutý rovinami rez – šikmé konce). Spoje: b.cepy = [{pos, size, rez?}] výstupky (čepy, kolíky),
+// b.odebrat = [{pos, size}] kapsy (drážky, dlaby; jen u kvádru bez rot/rez). Rozložený pohled posune každý kvádr
+// i s jeho čepy od středu modelu. Three.js se načítá z CDN (viz index.html).
 (function (T) {
   'use strict';
   const MM = 0.001;
-  let THREE, renderer, scene, camera, controls, model, klouby = [], el;
+  let THREE, renderer, scene, camera, controls, model, klouby = [], kusy = [], el;
   let vikoUhel = 0, vikoCil = 0, data = null, posledni = null;
+  let rozlozeni = 0, rozlozeniCil = 0;
+  const ROZLOZENI = 0.35;                          // rozložený pohled: kus na kraji se posune o 0,35 × největší poloviční rozměr
   let postavy = null, postavyVidet = true;
   const KLIC_POSTAVY = 'truhla.postavy.v1';
   try { postavyVidet = localStorage.getItem(KLIC_POSTAVY) !== '0'; } catch (e) { /* bez úložiště */ }
@@ -59,6 +63,7 @@ window.Truhla = window.Truhla || {};
   function snimek() {
     vikoUhel += (vikoCil - vikoUhel) * 0.12;
     klouby.forEach(k => { k.rotation.x = -vikoUhel * k.userData.maxUhel; });
+    if (Math.abs(rozlozeniCil - rozlozeni) > 1e-4) { rozlozeni += (rozlozeniCil - rozlozeni) * 0.1; rozloz(); }
     controls.update();
     renderer.render(scene, camera);
   }
@@ -95,10 +100,77 @@ window.Truhla = window.Truhla || {};
     return body.length >= 4 ? new T.ConvexGeometry(body) : null;
   }
 
+  // kusy rozestoupené od středu modelu podle stavu rozlozeni (0 = složeno, 1 = rozloženo)
+  function rozloz() {
+    kusy.forEach(k => k.position.copy(k.userData.zaklad).addScaledVector(k.userData.smer, rozlozeni));
+    if (model) model.position.y = rozlozeni * (model.userData.zvednuti || 0);
+  }
+
+  // Kvádr c bez natočení s vyříznutými kapsami (osové kvádry, světové mm) → geometrie relativně k bodu rel.
+  // Těleso = c minus kapsy rozložené na kvádry; hrany = obrys c bez úseků v kapsách + obrysy kapes (bez švů
+  // mezi dílčími kvádry, ty by vypadaly jako další řezy).
+  const OSY = [0, 1, 2];
+  const meze = c => [c.pos, c.pos.map((v, i) => v + c.size[i])];
+  function minus([a0, a1], [b0, b1]) {
+    const i0 = OSY.map(i => Math.max(a0[i], b0[i])), i1 = OSY.map(i => Math.min(a1[i], b1[i]));
+    if (OSY.some(i => i1[i] - i0[i] <= 1e-6)) return [[a0, a1]];
+    const ven = [], lo = a0.slice(), hi = a1.slice();
+    for (const i of OSY) {                          // plát před a za průnikem v ose i, pak zúžit
+      if (i0[i] > lo[i]) { const h = hi.slice(); h[i] = i0[i]; ven.push([lo.slice(), h]); }
+      if (i1[i] < hi[i]) { const l = lo.slice(); l[i] = i1[i]; ven.push([l, hi.slice()]); }
+      lo[i] = i0[i]; hi[i] = i1[i];
+    }
+    return ven;
+  }
+  function pruniky(a, kapsy) {
+    return kapsy.map(meze).map(([b0, b1]) => [OSY.map(i => Math.max(a[0][i], b0[i])), OSY.map(i => Math.min(a[1][i], b1[i]))])
+      .filter(([l, h]) => OSY.every(i => h[i] - l[i] > 1e-6));
+  }
+  // 12 hran kvádru jako úsečky [osa, bod začátku, délka]
+  const hranyKvadru = ([l, h]) => OSY.flatMap(o => {
+    const [p, q] = OSY.filter(i => i !== o);
+    return [[l[p], l[q]], [h[p], l[q]], [l[p], h[q]], [h[p], h[q]]].map(([u, w]) => {
+      const z = []; z[o] = l[o]; z[p] = u; z[q] = w;
+      return [o, z, h[o] - l[o]];
+    });
+  });
+  // úsek hrany ležící v kvádru (vč. hranic, ostře = jen uvnitř) vypustit
+  function orizni([o, z, d], boxy, ostre) {
+    let useky = [[z[o], z[o] + d]];
+    const e = 1e-6;
+    for (const [l, h] of boxy) {
+      const uvnitr = OSY.every(i => i === o || (ostre ? z[i] > l[i] + e && z[i] < h[i] - e : z[i] >= l[i] - e && z[i] <= h[i] + e));
+      if (!uvnitr) continue;
+      useky = useky.flatMap(([u, w]) => [[u, Math.min(w, l[o])], [Math.max(u, h[o]), w]]).filter(([u, w]) => w - u > e);
+    }
+    return useky.map(([u, w]) => { const a = z.slice(), b = z.slice(); a[o] = u; b[o] = w; return [a, b]; });
+  }
+  function sKapsami(c, kapsy, rel) {
+    const a = meze(c);
+    const pr = pruniky(a, kapsy);
+    let casti = [a];
+    pr.forEach(k => { casti = casti.flatMap(x => minus(x, k)); });
+    if (!casti.length) return {};
+    const geos = casti.map(([l, h]) => {
+      const g = new THREE.BoxGeometry((h[0] - l[0]) * MM, (h[1] - l[1]) * MM, (h[2] - l[2]) * MM);
+      g.translate(((l[0] + h[0]) / 2 - rel[0]) * MM, ((l[1] + h[1]) / 2 - rel[1]) * MM, ((l[2] + h[2]) / 2 - rel[2]) * MM);
+      return g;
+    });
+    const geo = geos.length === 1 ? geos[0] : T.mergeGeometries(geos);
+    if (geos.length > 1) geos.forEach(g => g.dispose());
+    const usecky = hranyKvadru(a).flatMap(h => orizni(h, pr, false));
+    pr.forEach((k, i) => hranyKvadru(k).forEach(h => usecky.push(...orizni(h, pr.filter((_, j) => j !== i), true))));
+    const body = usecky.flatMap(([p, q]) => [...p, ...q].map((v, i) => (v - rel[i % 3]) * MM));
+    const hrany = new THREE.BufferGeometry();
+    hrany.setAttribute('position', new THREE.Float32BufferAttribute(body, 3));
+    return { geo, hrany };
+  }
+
   function postav() {
     if (model) { scene.remove(model); uvolni(model); }
     model = new THREE.Group();
     klouby = [];
+    kusy = [];
     const { dily, M } = data;
 
     // střed půdorysu, aby se model točil kolem svého středu
@@ -125,30 +197,68 @@ window.Truhla = window.Truhla || {};
       return k;
     };
 
+    let minY = Infinity, maxY = -Infinity;
+    dily.forEach(d => d.boxy.forEach(b => { minY = Math.min(minY, b.pos[1]); maxY = Math.max(maxY, b.pos[1] + b.size[1]); }));
+    const cy = (minY + maxY) / 2;
+    const pulX = (maxX - minX) / 2 || 1, pulY = (maxY - minY) / 2 || 1, pulZ = (maxZ - minZ) / 2 || 1;
+    const rozestup = ROZLOZENI * Math.max(pulX, pulY, pulZ);
+    let zvednuti = 0;                                // o kolik zvednout rozložený model, aby nic nebylo pod podlahou
+
     for (const d of dily) {
       const mat = M.najdi(d.material);
+      const barva = d.barva || (mat ? mat.barva : '#cccccc');      // díly jen3d (kování) mají barvu samy
       for (const b of d.boxy) {
         if (b.size.some(v => v <= 0)) continue;
         const stred = [b.pos[0] + b.size[0] / 2, b.pos[1] + b.size[1] / 2, b.pos[2] + b.size[2] / 2];
-        const geo = b.rez && b.rez.length ? seriznuty(b, stred) : new THREE.BoxGeometry(b.size[0] * MM, b.size[1] * MM, b.size[2] * MM);
-        if (!geo) continue;
-        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: d.barva || (mat ? mat.barva : '#cccccc'), roughness: 0.8 }));
-        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo),
-          new THREE.LineBasicMaterial({ color: barvaHran, transparent: true, opacity: 0.6 })));
-        const px = (stred[0] - cx) * MM, py = stred[1] * MM, pz = (stred[2] - cz) * MM;
-        if (b.rot && !b.rez) mesh.rotation.set(b.rot[0], b.rot[1], b.rot[2]);
+        // kus = kvádr + jeho čepy; při rozložení se posouvá celý jako jeden
+        const kus = new THREE.Group();
+        const pridej = (geo, hrany, rot) => {
+          const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: barva, roughness: 0.8 }));
+          if (rot) mesh.rotation.set(rot[0], rot[1], rot[2]);
+          kus.add(mesh);
+          const car = new THREE.LineSegments(hrany, new THREE.LineBasicMaterial({ color: barvaHran, transparent: true, opacity: 0.6 }));
+          if (rot) car.rotation.set(rot[0], rot[1], rot[2]);
+          kus.add(car);
+        };
+        // díl (bez natočení) nebo čep: odebrat = kapsy (drážky, dlaby) jen u kvádrů bez rot/rez
+        const tvar = (c, rel) => {
+          if (c.rez && c.rez.length) {
+            const st = [c.pos[0] + c.size[0] / 2, c.pos[1] + c.size[1] / 2, c.pos[2] + c.size[2] / 2];
+            const geo = seriznuty(c, st);
+            if (geo) { geo.translate((st[0] - rel[0]) * MM, (st[1] - rel[1]) * MM, (st[2] - rel[2]) * MM); pridej(geo, new THREE.EdgesGeometry(geo)); }
+          } else if (c.rot) {
+            const geo = new THREE.BoxGeometry(c.size[0] * MM, c.size[1] * MM, c.size[2] * MM);
+            pridej(geo, new THREE.EdgesGeometry(geo), c.rot);
+          } else {
+            const { geo, hrany } = sKapsami(c, b.odebrat || [], rel);
+            if (geo) pridej(geo, hrany);
+          }
+        };
+        tvar(b, stred);
+        (b.cepy || []).forEach(c => tvar(c, stred));
+        if (!kus.children.length) continue;
 
+        const px = (stred[0] - cx) * MM, py = stred[1] * MM, pz = (stred[2] - cz) * MM;
+        // poloha vůči středu jako podíl poloviční velikosti modelu v každé ose (−1 … 1) → stejně velký rozestup
+        // do délky, výšky i hloubky (jinak by se dlouhá lavice rozestoupila jen do délky)
+        const smer = new THREE.Vector3((stred[0] - cx) / pulX, (stred[1] - cy) / pulY, (stred[2] - cz) / pulZ).multiplyScalar(rozestup * MM);
+        zvednuti = Math.max(zvednuti, -(b.pos[1] * MM + smer.y));
         const pant = b.pant || (d.skupina === 'viko' && d.pant);
         if (pant) {
           const k = kloubPro(pant);
-          mesh.position.set(px, py - k.position.y, pz - k.position.z);
-          k.add(mesh);
+          kus.position.set(px, py - k.position.y, pz - k.position.z);
+          k.add(kus);
         } else {
-          mesh.position.set(px, py, pz);
-          model.add(mesh);
+          kus.position.set(px, py, pz);
+          model.add(kus);
         }
+        kus.userData.zaklad = kus.position.clone();
+        kus.userData.smer = smer;
+        kusy.push(kus);
       }
     }
+    model.userData.zvednuti = zvednuti;
+    rozloz();
     scene.add(model);
     postavPostavy((minX - cx) * MM);
     // nový výrobek = jiná velikost, kamera se přenastaví
@@ -196,7 +306,11 @@ window.Truhla = window.Truhla || {};
 
   function vychoziPohled() {
     if (!model) return;
+    // pohled na cílový stav (složeno / rozloženo), ne na rozpracovanou animaci
+    const ted = rozlozeni;
+    rozlozeni = rozlozeniCil; rozloz();
     const box = new THREE.Box3().setFromObject(model);
+    rozlozeni = ted; rozloz();
     if (postavy && postavy.visible) box.union(new THREE.Box3().setFromObject(postavy));
     const stred = box.getCenter(new THREE.Vector3());
     const vel = box.getSize(new THREE.Vector3());
@@ -221,6 +335,11 @@ window.Truhla = window.Truhla || {};
       return vikoCil === 1;
     },
     kloubOtevren: () => vikoCil === 1,
+    prepniRozlozeni() {
+      rozlozeniCil = rozlozeniCil ? 0 : 1;
+      vychoziPohled();
+      return rozlozeniCil === 1;
+    },
     prepniPostavy() {
       postavyVidet = !postavyVidet;
       try { localStorage.setItem(KLIC_POSTAVY, postavyVidet ? '1' : '0'); } catch (e) { /* bez úložiště */ }
