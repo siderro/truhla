@@ -63,7 +63,9 @@ window.Truhla = window.Truhla || {};
 
   const kc = x => Math.round(x).toLocaleString('cs-CZ') + ' Kč';
   const NAROCNOST = { 1: 'snadné', 2: 'střední', 3: 'náročné' };
-  const KATEGORIE = [['lavice', 'Lavice s úložným prostorem'], ['dilna', 'Dílna a zahrada']];
+  const KATEGORIE = [['lavice', 'Lavice s úložným prostorem'], ['predsin', 'Předsíň a bydlení'], ['dilna', 'Dílna a zahrada']];
+  // díly jen pro 3D náznak (kování, elektro) nejdou do kusovníku, nářezu ani ceny
+  const vyrobni = dily => dily.filter(d => !d.jen3d);
   const SJEDNOCENE = { 'Ozuby': 'Spoje', 'Čepy a drážky': 'Spoje', 'Drážky a čepy': 'Spoje' };
   const MAT_PO_DILECH = 'Materiál po dílech';
   const tvarZmen = n => `${n} ${n === 1 ? 'změna' : n < 5 ? 'změny' : 'změn'}`;
@@ -225,7 +227,7 @@ window.Truhla = window.Truhla || {};
         let cena = 0;
         try {
           const v = produkt().generuj(Object.assign({}, stav.params, predvolbaParams(b._predvolba)), M);
-          const n = T.narez.spocitej(v.dily, M, pocet);
+          const n = T.narez.spocitej(vyrobni(v.dily), M, pocet);
           cena = n.desky.concat(n.rezivo).reduce((a, r) => a + (r.cena || 0), 0);
         } catch (e) { /* cena se nezobrazí */ }
         b.querySelector('.predvolba-cena').textContent = cena ? kc(cena) : '';
@@ -370,10 +372,10 @@ window.Truhla = window.Truhla || {};
       return;
     }
     const pocet = Math.max(1, Math.round(stav.params.pocet || 1));
-    const narez = T.narez.spocitej(v.dily, M, pocet);
+    const narez = T.narez.spocitej(vyrobni(v.dily), M, pocet);
     posledniNarez = narez;
     posledniVysledek = { v, pocet };
-    T.kusovnik.vykresli($('tab-kusovnik'), v.dily, M, pocet);
+    T.kusovnik.vykresli($('tab-kusovnik'), vyrobni(v.dily), M, pocet, v.kovani);
     T.narez.vykresli($('tab-spotreba'), narez);
     T.cepy.vykresli($('tab-cepy'), v.vykresy, pocet);
     vykresliSouhrn(v, narez, pocet);
@@ -399,7 +401,7 @@ window.Truhla = window.Truhla || {};
     const soucet = f => vyk.reduce((a, x) => a + f(x) * x.ks, 0) * pocet;
     const vyrezu = soucet(x => x.vyrezu), dlabu = soucet(x => x.dlabu), drazek = soucet(x => (x.drazky || []).length);
     const sikmych = soucet(x => x.sikmych || 0);
-    const dilu = v.dily.reduce((a, d) => a + d.pocet, 0) * pocet;
+    const dilu = vyrobni(v.dily).reduce((a, d) => a + d.pocet, 0) * pocet;
     // hrubé body práce na spojích: dlab ručně ≈ 4 výřezy, drážka ≈ 3
     const body = vyrezu + 4 * dlabu + 3 * drazek + sikmych;
     const [narocnost, trida] = body < 60 ? ['snadné', 'snadne'] : body < 150 ? ['střední', 'stredni'] : ['náročné', 'narocne'];
@@ -616,7 +618,7 @@ window.Truhla = window.Truhla || {};
     $('tab-kusovnik').addEventListener('click', e => {
       if (!e.target.closest('[data-akce="kusovnik-txt"]') || !posledniVysledek) return;
       const projekt = stav.nazev || 'Nový projekt', { v, pocet } = posledniVysledek;
-      stahniTxt(T.kusovnik.text(v.dily, M, { projekt, vyrobek: produkt().nazev, souhrn: v.souhrn, pocet }), 'kusovnik', projekt);
+      stahniTxt(T.kusovnik.text(vyrobni(v.dily), M, { projekt, vyrobek: produkt().nazev, souhrn: v.souhrn, pocet, kovani: v.kovani }), 'kusovnik', projekt);
     });
     // figurína člověka pro měřítko vedle výrobku – volba se pamatuje v prohlížeči
     const popisPostav = () => { $('btnPostavy').textContent = T.viewer.postavyVidet() ? 'Skrýt postavu' : 'Ukázat postavu'; };

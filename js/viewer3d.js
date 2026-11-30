@@ -132,7 +132,7 @@ window.Truhla = window.Truhla || {};
         const stred = [b.pos[0] + b.size[0] / 2, b.pos[1] + b.size[1] / 2, b.pos[2] + b.size[2] / 2];
         const geo = b.rez && b.rez.length ? seriznuty(b, stred) : new THREE.BoxGeometry(b.size[0] * MM, b.size[1] * MM, b.size[2] * MM);
         if (!geo) continue;
-        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: mat ? mat.barva : '#cccccc', roughness: 0.8 }));
+        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: d.barva || (mat ? mat.barva : '#cccccc'), roughness: 0.8 }));
         mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo),
           new THREE.LineBasicMaterial({ color: barvaHran, transparent: true, opacity: 0.6 })));
         const px = (stred[0] - cx) * MM, py = stred[1] * MM, pz = (stred[2] - cz) * MM;

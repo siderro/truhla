@@ -20,7 +20,8 @@ window.Truhla = window.Truhla || {};
     return pozn;
   }
 
-  function vykresli(el, dily, M, pocetVyrobku = 1) {
+  // kovani = [{nazev, ks, pozn}] na jeden výrobek (volitelně)
+  function vykresli(el, dily, M, pocetVyrobku = 1, kovani) {
     const nast = M.nastaveni();
     let ks = 0, plocha = 0; // na jeden výrobek
     let h = '<p><button type="button" class="primarni" data-akce="kusovnik-txt" title="Kusovník jako textový soubor – k vytištění nebo do dílny">Stáhnout kusovník (TXT)</button></p>';
@@ -37,6 +38,11 @@ window.Truhla = window.Truhla || {};
     });
     h += `</tbody><tfoot><tr><td></td><td colspan="5">Celkem</td><td class="c">${ks}</td>${pocetVyrobku > 1 ? `<td class="c">${ks * pocetVyrobku}</td>` : ''}<td class="c">${cislo(plocha * pocetVyrobku, 2)}</td><td></td></tr></tfoot></table>`;
     h += '<p class="pozn">Rozměry v mm, délka = směr vlákna. Rozměry jsou čisté (bez přídavků).</p>';
+    if (kovani && kovani.length) {
+      h += '<h3>Kování a elektro</h3><table class="tabulka"><thead><tr><th>Položka</th><th class="c">Ks</th><th>Poznámka</th></tr></thead><tbody>'
+        + kovani.map(k => `<tr><td>${esc(k.nazev)}</td><td class="c">${k.ks * pocetVyrobku}</td><td>${esc(k.pozn)}</td></tr>`).join('')
+        + '</tbody></table><p class="pozn">Počty jsou orientační, kup pár kusů navíc. V 3D náhledu jsou háčky a zásuvky jen naznačené.</p>';
+    }
     el.innerHTML = h;
   }
 
@@ -64,6 +70,10 @@ window.Truhla = window.Truhla || {};
     });
     radky.push('-'.repeat(hlava.length), `Celkem ${ks} dílů${n > 1 ? ` na kus, ${ks * n} na ${n} ks` : ''}.`, '',
       'Rozměry v mm, délka = směr vlákna. Rozměry jsou čisté (bez přídavků).');
+    if (info.kovani && info.kovani.length) {
+      radky.push('', 'KOVÁNÍ A ELEKTRO', '');
+      info.kovani.forEach(k => radky.push(`${zarovnej(k.ks * n, 4, true)} ks  ${k.nazev}${k.pozn ? ` – ${k.pozn}` : ''}`));
+    }
     return radky.join('\n') + '\n';
   }
 
