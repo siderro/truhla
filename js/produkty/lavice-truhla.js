@@ -256,27 +256,27 @@ window.Truhla = window.Truhla || {};
     });
   }
 
-  // Dřevo na pohledové díly (spárovky 18 mm skladem) – předvolba nastaví všechny dané materiály najednou
+  // Materiál na pohledové díly – předvolba nastaví všechny dané materiály najednou; levné varianty první
   const SMRK = 'demos-71349';
-  const DREVA = [
-    ['Smrk', 'spárovka smrk AB 18 mm – nejlevnější, měkčí (otlačí se)', SMRK],
-    ['Borovice', 'spárovka borovice B/B 18 mm – levná, víc suků', 'demos-02822'],
-    ['Buk', 'spárovka buk A/B 18 mm – tvrdý a odolný, asi 1,7× dražší', 'demos-76252'],
-    ['Dub', 'spárovka dub A/B 18 mm – nejodolnější, asi 2,7× dražší', 'demos-76255'],
-  ];
-  // osb = parametry nejlevnější varianty: pohledové díly ze smrku, ostatní z OSB
   const OSB18 = 'demos-00310', OSB12 = 'demos-00314';
+  const PRKNO24 = 'demos-305364';                  // smrkové prkno z pily 24 × 120, panely se z něj slepují
+  const DREVA = [
+    ['OSB', 'OSB 18 mm všude – nejlevnější, hrubý vzhled; vruty předvrtat', OSB18],
+    ['Prkna z pily', 'panely slepené ze smrkových prken – levné dřevo, víc práce (lepit, hoblovat, brousit)', PRKNO24],
+    ['Smrk', 'spárovka smrk AB 18 mm – hotový panel, měkčí (otlačí se)', SMRK],
+    ['Borovice', 'spárovka borovice B/B 18 mm – levná, víc suků', 'demos-02822'],
+  ];
+  // osb = parametry levné kombinace: pohledové díly ze smrku, ostatní z OSB
   // překližková varianta = OSB nahrazená vodovzdornou obalovou překližkou stejné tloušťky
   const PREKLIZKA = { [OSB18]: 'demos-161042', [OSB12]: 'demos-161040' };
-  const sadaDreva = (klice, osb) => ({
-    skupina: 'Materiál a cena',
-    moznosti: (osb ? [
-      { nazev: 'OSB + smrk', popis: 'čelo a víko smrková spárovka, ostatní OSB – levné; OSB se při řezání čepů drolí, řež ostrou pilou a hrany přelep páskou', params: osb },
-      { nazev: 'Překližka + smrk', popis: 'čelo a víko smrková spárovka, ostatní vodovzdorná obalová překližka – o málo dražší než OSB, ale čepy se nedrolí, drží pevně a snese vlhko; povrch C/C před natřením přebrus',
+  const sadaDreva = (klice, osb) => {
+    const vse = ([nazev, popis, id]) => ({ nazev, popis, params: Object.fromEntries(klice.map(k => [k, id])) });
+    return { skupina: 'Materiál a cena', moznosti: DREVA.slice(0, 2).map(vse).concat(osb ? [
+      { nazev: 'OSB + smrk', popis: 'čelo a víko smrk, ostatní OSB – levné; OSB se u čepů drolí, řež ostrou pilou', params: osb },
+      { nazev: 'Překližka + smrk', popis: 'čelo a víko smrk, ostatní vodovzdorná překližka – o málo dražší než OSB, čepy se nedrolí, snese vlhko',
         params: Object.fromEntries(Object.entries(osb).map(([k, v]) => [k, PREKLIZKA[v] || v])) },
-    ] : [])
-      .concat(DREVA.map(([nazev, popis, id]) => ({ nazev, popis, params: Object.fromEntries(klice.map(k => [k, id])) }))),
-  });
+    ] : [], DREVA.slice(2).map(vse)) };
+  };
   // sdíleno s dalšími truhlami
   T.truhla = { zaokr, cepu, dilku, masiv, rozmisti, deleni, popisDilku, postupOzubu, sokl, viko, kontrolaFormatu, SMRK, OSB18, OSB12, sadaDreva };
 

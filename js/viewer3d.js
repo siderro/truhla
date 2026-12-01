@@ -71,7 +71,7 @@ window.Truhla = window.Truhla || {};
   function uvolni(obj) {
     obj.traverse(o => {
       if (o.geometry) o.geometry.dispose();
-      if (o.material) o.material.dispose();
+      if (o.material) [].concat(o.material).forEach(m => { if (!m.userData.sdileny) m.dispose(); });   // textury dílů jsou sdílené
     });
   }
 
@@ -207,16 +207,18 @@ window.Truhla = window.Truhla || {};
     for (const d of dily) {
       const mat = M.najdi(d.material);
       const barva = d.barva || (mat ? mat.barva : '#cccccc');      // díly jen3d (kování) mají barvu samy
+      const vzhled = T.textury.pro(THREE, renderer, d.barva ? null : mat, barva);   // kování bez textury
       for (const b of d.boxy) {
         if (b.size.some(v => v <= 0)) continue;
         const stred = [b.pos[0] + b.size[0] / 2, b.pos[1] + b.size[1] / 2, b.pos[2] + b.size[2] / 2];
         // kus = kvádr + jeho čepy; při rozložení se posouvá celý jako jeden
         const kus = new THREE.Group();
         const pridej = (geo, hrany, rot) => {
-          const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: barva, roughness: 0.8 }));
+          T.textury.mapuj(THREE, geo, b.size, b.pos, vzhled, MM);
+          const mesh = new THREE.Mesh(geo, vzhled.dlazdice ? vzhled.materialy : vzhled.materialy[0]);
           if (rot) mesh.rotation.set(rot[0], rot[1], rot[2]);
           kus.add(mesh);
-          const car = new THREE.LineSegments(hrany, new THREE.LineBasicMaterial({ color: barvaHran, transparent: true, opacity: 0.6 }));
+          const car = new THREE.LineSegments(hrany, new THREE.LineBasicMaterial({ color: barvaHran, transparent: true, opacity: 0.35 }));
           if (rot) car.rotation.set(rot[0], rot[1], rot[2]);
           kus.add(car);
         };

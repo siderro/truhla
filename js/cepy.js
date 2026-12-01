@@ -170,11 +170,21 @@ window.Truhla = window.Truhla || {};
   // pocet = počet výrobků; kusy dílů a operací se násobí
   function vykresli(el, vykresy, pocet = 1) {
     if (!vykresy || !vykresy.length) { el.innerHTML = '<p class="pozn">Tento výrobek nemá čepy ani šikmé řezy – všechny díly se řežou kolmo.</p>'; return; }
-    const drazky = vykresy.some(v => v.drazky && v.drazky.length);
+    const drazky = vykresy.some(v => (v.drazky && v.drazky.length) || v.pocetDrazek);
     const sikme = vykresy.some(v => v.sikmych);
     const otvory = vykresy.some(v => (v.otvory || []).length || (v.pohledy || []).some(p => (p.otvory || []).length));
-    let h = '<p class="pozn">Šrafovaně s nápisem ŘEŽ = odpad k vyřezání, tmavě = průchozí dlab' + (drazky ? ', světle čárkovaně = drážka (neprůchozí)' : '')
-      + (sikme ? ', modrý oblouk = úhel šikmého řezu' : '') + (otvory ? ', kroužek = otvor pro vrut nebo kolík' : '') + '. Kóty v mm od levé a spodní hrany (u dna od levé a přední). Vlevo celý díl s čárkovaně vyznačeným místem detailu, vpravo zvětšený detail. Pod obrázky je postup krok za krokem a tabulka značek.</p>';
+    // legenda: vzorek značky + krátký popis, jen značky, které se ve výkresech vyskytují
+    const vzorek = (obsah, pattern) => `<svg viewBox="0 0 24 16" class="legenda-vzorek" aria-hidden="true">${pattern || ''}<rect x="0" y="0" width="24" height="16" class="legenda-drevo"/>${obsah}</svg>`;
+    const sraf = '<defs><pattern id="legSraf" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" class="srafa"/></pattern></defs>';
+    const znacky = [
+      vykresy.some(v => v.odpad.length) && [vzorek('<rect x="1" y="1" width="22" height="14" class="cep-odpad-pozadi"/><rect x="1" y="1" width="22" height="14" class="cep-odpad" fill="url(#legSraf)"/>', sraf), 'ŘEŽ – odpad k vyřezání'],
+      vykresy.some(v => v.dlaby.length) && [vzorek('<rect x="1" y="1" width="22" height="14" class="cep-dlab"/>'), 'dlab (průchozí)'],
+      drazky && [vzorek('<rect x="1" y="1" width="22" height="14" class="cep-drazka"/>'), 'drážka (neprůchozí)'],
+      otvory && [vzorek('<circle cx="12" cy="8" r="5" class="cep-otvor"/>'), 'otvor pro vrut nebo kolík'],
+      sikme && [vzorek('<path d="M3 14 A12 12 0 0 1 15 2" class="cep-uhel"/>'), 'úhel šikmého řezu'],
+    ].filter(Boolean);
+    let h = `<p class="legenda-vykresu">${znacky.map(([s, t]) => `<span>${s}${t}</span>`).join('')}</p>`
+      + '<p class="pozn">Kóty v mm od levé a spodní hrany. Vlevo celý díl, vpravo zvětšený detail; pod nimi postup.</p>';
 
     // souhrn všech operací
     let celkemVyrezu = 0, celkemDlabu = 0, celkemDrazek = 0, celkemSikmych = 0;
@@ -182,7 +192,7 @@ window.Truhla = window.Truhla || {};
       + (sikme ? '<th class="c">Šikmých řezů</th>' : '') + '</tr></thead><tbody>';
     vykresy.forEach(v => {
       const ks = v.ks * pocet, vy = v.vyrezu * ks, dl = v.dlabu * ks;
-      const nd = (v.drazky || []).length, dr = nd * ks;
+      const nd = v.pocetDrazek ?? (v.drazky || []).length, dr = nd * ks;   // drážky na jiných plochách než v hlavním pohledu
       const sk = (v.sikmych || 0) * ks;
       celkemVyrezu += vy; celkemDlabu += dl; celkemDrazek += dr; celkemSikmych += sk;
       h += `<tr><td>${esc(v.nazev)}</td><td class="c"><strong>${ks}</strong></td><td class="c">${v.vyrezu ? `${v.vyrezu} × ${ks} = <strong>${vy}</strong>` : '—'}</td><td class="c">${v.dlabu ? `${v.dlabu} × ${ks} = <strong>${dl}</strong>` : '—'}</td>`

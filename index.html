@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Truhlářský plánovač</title>
-<link rel="stylesheet" href="css/styl.css?v=10">
+<link rel="stylesheet" href="css/styl.css?v=15">
 <script type="importmap">
 {
   "imports": {
@@ -18,16 +18,16 @@
 <header class="lista">
   <h1>Truhlářský plánovač</h1>
   <div class="projekt">
+    <select id="seznamProjektu" aria-label="Otevřít uložený projekt"><option value="">Otevřít projekt…</option></select>
     <input id="nazevProjektu" placeholder="Název projektu" aria-label="Název projektu">
     <button id="btnUlozit" class="primarni">Uložit</button>
-    <select id="seznamProjektu" aria-label="Uložené projekty"><option value="">— uložené projekty —</option></select>
-    <button id="btnNovy">Nový</button>
     <details class="menu">
-      <summary class="tlacitko" title="Další akce s projekty">⋯</summary>
+      <summary class="tlacitko" title="Další akce s projekty" aria-label="Další akce s projekty">⋯</summary>
       <div class="menu-obsah">
+        <button id="btnNovy">Nový projekt</button>
         <button id="btnExport" title="Stáhnout projekt jako JSON">Export do souboru</button>
         <label class="tlacitko" title="Načíst projekt z JSON">Import ze souboru<input type="file" id="importSoubor" accept=".json,application/json" hidden></label>
-        <button id="btnSmazat" title="Smazat vybraný projekt">Smazat vybraný projekt</button>
+        <button id="btnSmazat" title="Smazat projekt vybraný v seznamu">Smazat vybraný projekt</button>
       </div>
     </details>
   </div>
@@ -48,8 +48,8 @@
       <div class="nahled-ovladani">
         <button id="btnViko">Otevřít víko</button>
         <button id="btnRozlozit" title="Rozestoupit díly od sebe – vidět čepy, dlaby a drážky">Rozložit</button>
-        <button id="btnPostavy" title="Silueta člověka 180 cm pro porovnání velikosti">Skrýt postavu</button>
-        <button id="btnPohled">Výchozí pohled</button>
+        <button id="btnPostavy" title="Silueta člověka 180 cm pro porovnání velikosti" aria-pressed="true">Postava 180 cm</button>
+        <button id="btnPohled" title="Výchozí pohled" aria-label="Výchozí pohled">⟲</button>
       </div>
       <div id="rozmery" class="stitek"></div>
       <div id="scenaHlaska" class="hlaska" hidden></div>
@@ -59,8 +59,8 @@
     <nav class="zalozky">
       <button data-tab="kusovnik" class="aktivni">Kusovník</button>
       <button data-tab="spotreba">Nákup a nářez</button>
-      <button data-tab="cepy">Výkresy – čepy a šikmé řezy</button>
-      <button data-tab="knihovna">Materiály a nastavení</button>
+      <button data-tab="cepy">Výkresy a postup</button>
+      <button data-tab="knihovna">Materiály</button>
     </nav>
     <div id="tab-kusovnik" class="tab aktivni"></div>
     <div id="tab-spotreba" class="tab"></div>
@@ -70,23 +70,26 @@
 </main>
 <div id="toast" class="toast" hidden></div>
 
-<script src="js/katalog-demos.js?v=7"></script>
-<script src="js/materialy.js?v=7"></script>
-<script src="js/produkty/lavice-truhla.js?v=9"></script>
-<script src="js/produkty/lavice-truhla-luby.js?v=8"></script>
-<script src="js/produkty/drevnik.js?v=8"></script>
-<script src="js/produkty/koza.js?v=8"></script>
-<script src="js/produkty/lavice-ram.js?v=12"></script>
-<script src="js/produkty/lavice-ram-montaz.js?v=3"></script>
-<script src="js/produkty/obytny-ram.js?v=3"></script>
-<script src="js/produkty/obytny-ram-otevreny.js?v=2"></script>
-<script src="js/narez.js?v=10"></script>
-<script src="js/kusovnik.js?v=11"></script>
-<script src="js/cepy.js?v=10"></script>
-<script src="js/pdf.js?v=4"></script>
-<script src="js/ulozeni.js?v=7"></script>
-<script src="js/viewer3d.js?v=10"></script>
-<script src="js/app.js?v=13"></script>
+<script src="js/katalog-demos.js?v=8"></script>
+<script src="js/katalog-obi.js?v=2"></script>
+<script src="js/materialy.js?v=10"></script>
+<script src="js/produkty/lavice-truhla.js?v=11"></script>
+<script src="js/produkty/lavice-truhla-luby.js?v=9"></script>
+<script src="js/produkty/drevnik.js?v=9"></script>
+<script src="js/produkty/koza.js?v=9"></script>
+<script src="js/produkty/lavice-ram.js?v=15"></script>
+<script src="js/produkty/lavice-ram-desky.js?v=3"></script>
+<script src="js/produkty/lavice-ram-montaz.js?v=4"></script>
+<script src="js/produkty/obytny-ram.js?v=5"></script>
+<script src="js/produkty/obytny-ram-otevreny.js?v=4"></script>
+<script src="js/narez.js?v=14"></script>
+<script src="js/kusovnik.js?v=14"></script>
+<script src="js/cepy.js?v=12"></script>
+<script src="js/pdf.js?v=5"></script>
+<script src="js/ulozeni.js?v=8"></script>
+<script src="js/textury3d.js?v=2"></script>
+<script src="js/viewer3d.js?v=12"></script>
+<script src="js/app.js?v=20"></script>
 <script type="module">
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';

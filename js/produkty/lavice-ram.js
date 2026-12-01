@@ -49,7 +49,7 @@ window.Truhla = window.Truhla || {};
 
   T.produkty['lavice-ram'] = {
     id: 'lavice-ram',
-    nazev: 'Rámová lavice',
+    nazev: 'Rámová lavice – čep a dlab',
     podtitul: 'sloupky a luby na čep a dlab, šikmé vzpěry, výplně v drážkách',
     narocnost: 3,
     kategorie: 'lavice',
@@ -143,12 +143,15 @@ window.Truhla = window.Truhla || {};
       const yH0 = yS - lh;                            // horní lub
       const hSvetla = yH0 - yL1;
       if (hSvetla < 80) varuj(['vyska', 'nozky'], `Mezi dolním a horním lubem zbývá jen ${zaokr(hSvetla)} mm – zvyš výšku sedáku nebo zmenši nožky.`);
-      const yDno = yL1 - DNO_POD_HORNI - Td;
+      // drážka pro stěnu (shora) a pro dno (z vnitřního líce) se v dolní příčce nesmí přiblížit – je-li mezi nimi
+      // po tloušťce méně než 3 mm dřeva, dno jde níž, pod dno drážky pro stěnu
+      const dph = oG + gw + 3 > lt - hd ? hd + v + 3 : DNO_POD_HORNI;
+      const yDno = yL1 - dph - Td;
 
       // --- Sloupky ---
       const sx = [0, L - s], sz = [0, D - s];
       dil('Sloupek', mS, yS, s, 4, sx.flatMap(x => sz.map(z => ({ pos: [x, 0, z], size: [s, yS, s] }))),
-        { poznamka: (tupy ? `${koliky ? 'otvory pro kolíky' : 'předvrtat pro vruty'} ze dvou stran, drážky pro stěny; zadní navíc lůžko pro čep zadního lubu` : 'dlaby pro čepy lubů ze dvou stran, drážky pro stěny') + rozmitnout });
+        { poznamka: (tupy ? `${koliky ? 'otvory pro kolíky' : 'předvrtat pro vruty'} ze dvou stran, drážky pro stěny${mV ? "; zadní navíc lůžko pro čep zadního lubu" : ""}` : 'dlaby pro čepy lubů ze dvou stran, drážky pro stěny') + rozmitnout });
 
       // --- Luby: v líci se sloupky zvenku ---
       const sL = L - 2 * s, sD = D - 2 * s;           // světlost mezi sloupky
@@ -200,7 +203,7 @@ window.Truhla = window.Truhla || {};
       const d0 = lt - hd + v;
       dil('Dno', mD, dL, dD, 1, [{ pos: [d0, yDno, d0], size: [dL, Td, dD],
         odebrat: [[d0, d0], [d0 + dL - roh, d0], [d0, d0 + dD - roh], [d0 + dL - roh, d0 + dD - roh]].map(([x, z]) => ({ pos: [x, yDno, z], size: [roh, Td, roh] })) }],
-        { poznamka: `v drážkách ${zaokr(gd)} × ${hd} mm v dolních ${tupy ? 'příčkách' : 'lubech'}, ${DNO_POD_HORNI} mm pod horní plochou; rohy vyříznout ${zaokr(roh)} × ${zaokr(roh)} mm kolem sloupků` });
+        { poznamka: `v drážkách ${zaokr(gd)} × ${hd} mm v dolních ${tupy ? 'příčkách' : 'lubech'}, ${zaokr(dph)} mm pod horní plochou; rohy vyříznout ${zaokr(roh)} × ${zaokr(roh)} mm kolem sloupků` });
       if (yDno - yL0 < 10) varuj(['matLub', 'matDno'], 'Pod drážkou pro dno zůstane v dolním lubu méně než 10 mm dřeva – zvol vyšší lub nebo tenčí dno.');
 
       // --- Zavětrování: šikmá vzpěra na plocho v kapse za deskou (uvnitř), konce svisle na sraz do sloupků ---
@@ -299,7 +302,7 @@ window.Truhla = window.Truhla || {};
               pohledy: [{ nazev: `Čelo příčky (oba konce stejně): vlevo vnější líc, ${koliky ? 'otvory pro kolíky, ' : ''}drážka pro stěnu${dole ? ' a pro dno' : ''} v průřezu`, W: lt, H: lh,
                 drazky: cela, kotyX: [0, oG, oG + gw, ...(koliky ? [zK] : []), ...(dole ? [lt - hd] : []), lt], kotyY: [0, ...(koliky ? hK[osa] : []), ...(dole ? [yDr, yDr + gd, lh - hd] : [hd]), lh].sort((a, b) => a - b) }],
               popis: [`Délka ${cs(sv)} mm = světlost mezi sloupky, oba konce kolmo. Pohled na vnitřní líc.`, spojLub(osa), popisDr(dole ? 'na horní ploše' : 'na spodní ploše').replace(' – vyjde v čepu', ', průběžná'),
-                ...(dole ? [`Drážka pro dno na vnitřním líci: ${cs(gd)} mm široká, ${hd} mm hluboká, ${DNO_POD_HORNI} mm pod horní plochou, průběžná (konce zakryje sloupek).`] : [])],
+                ...(dole ? [`Drážka pro dno na vnitřním líci: ${cs(gd)} mm široká, ${hd} mm hluboká, ${cs(dph)} mm pod horní plochou, průběžná (konce zakryje sloupek).`] : [])],
             });
           }
         }
@@ -378,7 +381,7 @@ window.Truhla = window.Truhla || {};
             nazev: `Dolní lub – ${nazev}`, ks: 2, W, H: lh, barva: mL.barva, odpad: ramena(W), dlaby: [], drazky: drDno, vyrezu: 4, dlabu: 0,
             detail: { w: Math.min(W, cep * 4), h: lh }, kotyX: [0, cep, W - cep, W], kotyY: [0, RAMENO, yDno - yL0 - v, yDno - yL0 - v + gd, lh - RAMENO, lh],
             popis: [`Délka ${cs(W)} mm = světlost ${cs(sv)} mm + 2 čepy ${cep} mm. Pohled na vnitřní líc.`, popisCep, popisDr('na horní ploše'),
-              `Drážka pro dno na vnitřním líci: ${cs(gd)} mm široká, ${hd} mm hluboká, ${DNO_POD_HORNI} mm pod horní plochou, mezi rameny čepů (zastavená).`],
+              `Drážka pro dno na vnitřním líci: ${cs(gd)} mm široká, ${hd} mm hluboká, ${cs(dph)} mm pod horní plochou, mezi rameny čepů (zastavená).`],
             tabulky: rezCepu, sikmych: prekryv > 0 ? 2 : 0,
           });
         }
@@ -464,7 +467,7 @@ window.Truhla = window.Truhla || {};
   const KVH40 = 'demos-361760', PRKNO18 = 'demos-276396';   // KVH 40 × 60 (sloupek se rozmítne na 40 × 40), prkno hoblované 18 × 120
   T.produkty['lavice-ram-prkna'] = {
     id: 'lavice-ram-prkna',
-    nazev: 'Rámová lavice bez čepů',
+    nazev: 'Rámová lavice – bez čepů, luby z prken',
     podtitul: 'příčky na tupo na kolíky, luby z prken místo šikmých vzpěr',
     narocnost: 1,
     kategorie: 'lavice',
@@ -488,4 +491,5 @@ window.Truhla = window.Truhla || {};
       return zakl.generuj(Object.assign({}, p, { zavetrovani: 'prkna', tupy: true }), M);
     },
   };
+
 })(window.Truhla);

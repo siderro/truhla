@@ -10,8 +10,9 @@ window.Truhla = window.Truhla || {};
 (function (T) {
   'use strict';
   const { zaokr } = T.truhla;
-  const SMRK27 = 'demos-76259', BOROVICE27 = 'demos-02823', BUK27 = 'demos-76340', DUB27 = 'demos-76256';
-  const SMRK18 = 'demos-71349', BOROVICE18 = 'demos-02822', BUK18 = 'demos-76252', DUB18 = 'demos-76255';
+  const SMRK27 = 'demos-76259', BOROVICE27 = 'demos-02823';
+  const SMRK18 = 'demos-71349', BOROVICE18 = 'demos-02822';
+  const OSB22 = 'demos-00313', OSB18 = 'demos-00310', PRKNO24 = 'demos-305364';
   const PREKLIZKA21 = 'demos-02184', PREKLIZKA18 = 'demos-02264';
   const PRKNO18 = 'demos-276396', KVH40x60 = 'demos-361760';
   const SEZENI = {
@@ -38,21 +39,19 @@ window.Truhla = window.Truhla || {};
 
   T.produkty['obytny-ram'] = {
     id: 'obytny-ram',
-    nazev: 'Obytný rám – pracovní koutek do předsíně',
-    podtitul: 'mělký otevřený rám u zdi: deska na notebook, zásuvky, háčky zvenku i uvnitř, botník, šatní oddíl',
+    nazev: 'Pracovní koutek do předsíně',
+    podtitul: 'mělký rám u zdi: deska na notebook, zásuvky, háčky, botník a šatní oddíl',
     narocnost: 1,
     kategorie: 'predsin',
     predvolby: [{ skupina: 'Materiál a cena', moznosti: [
-      { nazev: 'Smrk', popis: 'rám i deska smrková spárovka 27 mm, police 18 mm – nejlevnější, měkčí (deska se otlačí)',
+      { nazev: 'OSB', popis: 'OSB 22 a 18 mm – nejlevnější, hrubý vzhled; konfirmáty předvrtat',
+        params: { matRam: OSB22, matDeska: OSB22, matPolice: OSB18 } },
+      { nazev: 'Prkna z pily', popis: 'panely slepené ze smrkových prken – levné dřevo, víc práce (lepit, hoblovat, brousit)',
+        params: { matRam: PRKNO24, matDeska: PRKNO24, matPolice: PRKNO18 } },
+      { nazev: 'Smrk', popis: 'rám i deska smrková spárovka 27 mm, police 18 mm – hotové panely, měkčí (deska se otlačí)',
         params: { matRam: SMRK27, matDeska: SMRK27, matPolice: SMRK18 } },
-      { nazev: 'Smrk + dubová deska', popis: 'rám a police smrk, pracovní deska a konzoly z dubové spárovky 27 mm – odolná tam, kde se pracuje',
-        params: { matRam: SMRK27, matDeska: DUB27, matPolice: SMRK18 } },
       { nazev: 'Borovice', popis: 'borovicová spárovka 27/18 mm – levná, víc suků',
         params: { matRam: BOROVICE27, matDeska: BOROVICE27, matPolice: BOROVICE18 } },
-      { nazev: 'Buk', popis: 'buková spárovka 27/18 mm – tvrdá a odolná',
-        params: { matRam: BUK27, matDeska: BUK27, matPolice: BUK18 } },
-      { nazev: 'Dub', popis: 'dubová spárovka 27/18 mm – nejodolnější a nejdražší',
-        params: { matRam: DUB27, matDeska: DUB27, matPolice: DUB18 } },
       { nazev: 'Překližka', popis: 'březová vodovzdorná překližka MULTI 21/18 mm – moderní vzhled s vrstvenou hranou, nekroutí se',
         params: { matRam: PREKLIZKA21, matDeska: PREKLIZKA21, matPolice: PREKLIZKA18 } },
     ] }],

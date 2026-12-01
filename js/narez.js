@@ -69,13 +69,37 @@ window.Truhla = window.Truhla || {};
     return listy;
   }
 
+  // rozměr d rozdělený na n dílů: stejné, poslední dorovnaný
+  const useky = (d, n) => { const a = Math.ceil(d / n); return Array.from({ length: n }, (_, i) => (i < n - 1 ? a : d - a * (n - 1))); };
+  // Díl větší než největší formát desky se složí z nd × ns kusů (spáry na tupo). Nejdřív se dělí jen po délce,
+  // pak i po šířce; null = vejde se celý (nebo nejde rozdělit ani na 6 × 6).
+  function rozdeleni(dil, mat) {
+    const formaty = formatyZ(mat), pasuje = (d, s) => formaty.some(f => vejdeSe({ d, s }, f));
+    if (pasuje(dil.delka, dil.sirka)) return null;
+    for (let n = 2; n <= 36; n++) {
+      for (let ns = 1; ns <= 6; ns++) {
+        const nd = n / ns;
+        if (nd !== Math.floor(nd) || nd > 6) continue;
+        const d = useky(dil.delka, nd), s = useky(dil.sirka, ns);
+        if (pasuje(d[0], s[0])) return { nd, ns, d, s };
+      }
+    }
+    return null;
+  }
+
   function balDesky(mat, dily, kerf) {
     const formaty = formatyZ(mat);
     const { sCenou, cena } = cenik(formaty, plochaF);
-    const kusy = [];
-    dily.forEach(d => { for (let i = 0; i < d.pocet; i++) kusy.push({ nazev: d.nazev, cislo: d.cislo, d: d.delka, s: d.sirka }); });
+    const kusy = [], nevejde = [], deleni = [];
+    dily.forEach(d => {
+      const r = rozdeleni(d, mat);
+      const casti = !r ? [{ nazev: d.nazev, d: d.delka, s: d.sirka }]
+        : r.d.flatMap((cd, i) => r.s.map((cs, j) => ({ nazev: `${d.nazev} (část ${i * r.ns + j + 1}/${r.nd * r.ns})`, d: cd, s: cs })));
+      if (r) deleni.push({ nazev: d.nazev, d: d.delka, s: d.sirka, ks: d.pocet, ...r });
+      for (let i = 0; i < d.pocet; i++) casti.forEach(c => kusy.push({ ...c, cislo: d.cislo }));
+    });
     kusy.sort((a, b) => b.d * b.s - a.d * a.s || Math.max(b.d, b.s) - Math.max(a.d, a.s));
-    const nevejde = kusy.filter(k => !formaty.some(f => vejdeSe(k, f)));
+    kusy.forEach(k => { if (!formaty.some(f => vejdeSe(k, f))) nevejde.push(k); });
     const zbyle = kusy.filter(k => !nevejde.includes(k));
 
     const naklad = listy => listy.reduce((s, l) => s + cena(l.format), 0);
@@ -125,7 +149,7 @@ window.Truhla = window.Truhla || {};
     const plochaDilu = zbyle.reduce((s, k) => s + k.d * k.s, 0);
     const plochaDesek = listy.reduce((s, l) => s + plochaF(l.format), 0);
     return {
-      mat, dily, listy, nevejde, plochaDilu, vyuziti: plochaDesek ? plochaDilu / plochaDesek : 0,
+      mat, dily, listy, nevejde, deleni, plochaDilu, vyuziti: plochaDesek ? plochaDilu / plochaDesek : 0,
       cena: sCenou ? naklad(listy) : null, nakup: souhrn(listy.map(l => l.format)), formaty,
     };
   }
@@ -196,12 +220,17 @@ window.Truhla = window.Truhla || {};
       skupiny.get(mat.id).dily.push(d);
     });
 
-    const vysledek = { desky: [], rezivo: [], chyby: [], pocet };
+    const vysledek = { desky: [], rezivo: [], chyby: [], upozorneni: [], pocet };
     for (const { mat, dily: md } of skupiny.values()) {
       if (mat.typ === 'deska') {
         const r = balDesky(mat, md, nast.prorez);
         vysledek.desky.push(r);
         r.nevejde.forEach(k => vysledek.chyby.push(`Díl „${k.nazev}“ ${k.d} × ${k.s} mm se nevejde na žádný formát ${mat.nazev} (největší ${mat.formatD} × ${mat.formatS}${mat.vlakno ? ', vlákno po délce' : ''}).`));
+        r.deleni.forEach(x => {
+          const casti = x.nd * x.ns, ruzne = a => [...new Set(a)].join('/');
+          const vel = `${ruzne(x.d)} × ${ruzne(x.s)} mm`;
+          vysledek.upozorneni.push(`${x.nazev} ${x.d.reduce((a, b) => a + b)} × ${x.s.reduce((a, b) => a + b)} mm je větší než ${mat.nazev} (největší ${mat.formatD} × ${mat.formatS}${mat.vlakno ? ', vlákno po délce' : ''}) – v nářezu se dělí na ${casti} ${casti < 5 ? 'kusy' : 'kusů'} ${vel}. Spáry na tupo slepit a podložit, nebo zvol větší desku.`);
+        });
       } else {
         const r = balRezivo(mat, md, nast.prorez, nast);
         vysledek.rezivo.push(r);
@@ -243,14 +272,15 @@ window.Truhla = window.Truhla || {};
   function svgRezivo(r) {
     const L = Math.max(...r.prkna.map(p => p.delka), 1), rh = 70, mez = 24;
     const H = r.prkna.length * (rh + mez);
-    let s = `<svg viewBox="-4 -4 ${L + 8} ${H + 8}" class="svg-rezivo" role="img" aria-label="Dělení prken">`;
+    let s = `<svg viewBox="-4 -4 ${L + 8} ${H + 8}" class="svg-rezivo" role="img" aria-label="Řezání na délku">`;
     r.prkna.forEach((p, i) => {
       const y = i * (rh + mez);
       s += `<rect x="0" y="${y}" width="${p.delka}" height="${rh}" class="deska-podklad"><title>${p.delka} mm</title></rect>`;
       let x = 0;
       for (const k of p.kusy) {
         s += `<rect x="${x}" y="${y}" width="${k.delka}" height="${rh}" fill="${esc(r.mat.barva)}" class="dil"><title>${esc(k.nazev)} ${k.delka}</title></rect>`;
-        const t = vejde([`${k.cislo}. ${k.nazev} · ${k.delka}`, `${k.cislo}. · ${k.delka}`, `${k.cislo}.`], k.delka * 0.94, 34);
+        const kratky = k.nazev.split(' – ')[0];      // „Horní příčka – boční“ → „Horní příčka“
+        const t = vejde([`${k.cislo}. ${k.nazev} · ${k.delka}`, `${k.cislo}. ${kratky} · ${k.delka}`, `${k.cislo}. ${kratky}`, `${k.cislo}. · ${k.delka}`, `${k.cislo}.`], k.delka * 0.94, 34);
         if (t) s += `<text x="${x + k.delka / 2}" y="${y + rh / 2}" font-size="34" text-anchor="middle" dominant-baseline="middle" class="dil-text">${esc(t)}</text>`;
         x += k.delka + T.materialy.nastaveni().prorez;
       }
@@ -279,7 +309,11 @@ window.Truhla = window.Truhla || {};
       const text = [usporaKs > 0 ? jednotka(usporaKs) : '', usporaKc > 0.5 ? cislo(usporaKc) + ' Kč' : ''].filter(Boolean).join(' · ');
       return `<td class="c">${jednotka(z.ks)}</td><td class="c">${text ? `<strong class="uspora">−${text}</strong>` : '—'}</td>`;
     };
-    const nakup = (r, rozmer) => r.nakup.map(n => `${n.ks}× ${rozmer(n.format)}`).join(' + ');
+    // každá nakupovaná položka jako odkaz na produkt v e-shopu (s kódem do košíku / k pultu)
+    const nakup = (r, rozmer) => r.nakup.map(n => {
+      const t = `${n.ks}× ${rozmer(n.format)}`;
+      return n.format.url ? `<a href="${esc(n.format.url)}" target="_blank" rel="noopener" title="${esc((n.format.puvodniNazev || n.format.nazev) + (n.format.kod ? ' · kód ' + n.format.kod : ''))}">${t}</a>` : t;
+    }).join(' + ');
     const vyber = r => r.formaty.length > 1 ? `<br><span class="pozn">nejlevnější kombinace z ${r.formaty.length} formátů</span>` : '';
     let celkem = 0, bezCeny = false;
     const cena = r => {
@@ -291,32 +325,47 @@ window.Truhla = window.Truhla || {};
     h += v.pocet > 1 ? `<p><strong>Výpočet pro ${v.pocet} výrobků najednou</strong> – díly všech kusů jsou nařezané společně.</p>` : '';
     h += '<table class="tabulka"><thead><tr><th>Materiál</th><th>Nákup</th><th>Detail</th>'
       + (sCenou ? '<th class="c">Cena bez DPH</th>' : '')
-      + (v.zvlast ? '<th class="c">Po jednom kusu</th><th class="c">Úspora</th>' : '') + '</tr></thead><tbody>';
-    v.desky.forEach(r => {
-      h += `<tr><td>${esc(r.mat.nazev)}</td><td><strong>${desek(r.listy.length)}</strong>: ${nakup(r, f => `${f.formatD} × ${f.formatS}`)}${vyber(r)}</td>`
-        + `<td>díly ${cislo(r.plochaDilu / 1e6, 2)} m² · využití ${cislo(r.vyuziti * 100)} %</td>`
-        + cena(r) + srovnani(r, r.listy.length, desek) + '</tr>';
-    });
-    v.rezivo.forEach(r => {
-      h += `<tr><td>${esc(r.mat.nazev)}</td><td><strong>${r.prkna.length} ks</strong>: ${nakup(r, f => `${f.delka} mm`)}${vyber(r)}</td>`
-        + `<td>${cislo(r.bm, 1)} bm · ${cislo(r.m3, 3)} m³ · ${r.pocetLamel} přířezů · odpad ${cislo(r.odpad * 100)} %</td>`
-        + cena(r) + srovnani(r, r.prkna.length, kusu) + '</tr>';
+      + (v.zvlast ? '<th class="c" title="Kolik by se koupilo, kdyby se každý výrobek řezal zvlášť">Po jednom kusu</th><th class="c" title="Úspora proti řezání každého výrobku zvlášť">Úspora při společném řezání</th>' : '') + '</tr></thead><tbody>';
+    const radky = (rady) => {
+      rady.filter(r => r.mat.typ === 'deska').forEach(r => {
+        h += `<tr><td>${esc(r.mat.nazev)}</td><td><strong>${desek(r.listy.length)}</strong>: ${nakup(r, f => `${f.formatD} × ${f.formatS}`)}${vyber(r)}</td>`
+          + `<td>díly ${cislo(r.plochaDilu / 1e6, 2)} m² · využití ${cislo(r.vyuziti * 100)} %</td>`
+          + cena(r) + srovnani(r, r.listy.length, desek) + '</tr>';
+      });
+      rady.filter(r => r.mat.typ !== 'deska').forEach(r => {
+        h += `<tr><td>${esc(r.mat.nazev)}</td><td><strong>${r.prkna.length} ks</strong>: ${nakup(r, f => `${f.delka} mm`)}${vyber(r)}</td>`
+          + `<td>${cislo(r.bm, 1)} bm · ${cislo(r.m3, 3)} m³ · ${r.pocetLamel} přířezů · odpad ${cislo(r.odpad * 100)} %</td>`
+          + cena(r) + srovnani(r, r.prkna.length, kusu) + '</tr>';
+      });
+    };
+    // řádky po obchodech: nadpis s odkazem a mezisoučtem, ať je jasné, co kde koupit
+    const obchod = r => r.mat.dodavatel || 'Vlastní materiál';
+    const vse = v.desky.concat(v.rezivo);
+    const sloupcu = 3 + (sCenou ? 1 : 0) + (v.zvlast ? 2 : 0);
+    [...new Set(vse.map(obchod))].forEach(o => {
+      const rady = vse.filter(r => obchod(r) === o);
+      const soucet = rady.reduce((a, r) => a + (r.cena || 0), 0);
+      const z = T.materialy.zdroje().find(x => x.nazev === o);
+      const pocet = `${rady.length} ${rady.length === 1 ? 'materiál' : rady.length < 5 ? 'materiály' : 'materiálů'}`;
+      h += `<tr class="obchod"><th colspan="${sloupcu}">Koupit v: ${z ? `<a href="${esc(z.url)}" target="_blank" rel="noopener">${esc(o)}</a>` : esc(o)}`
+        + ` <span class="pozn">· ${pocet}${soucet ? ` · ${cislo(soucet)} Kč` : ''}</span></th></tr>`;
+      radky(rady);
     });
     h += '</tbody>';
     if (sCenou) {
-      h += `<tfoot><tr><td colspan="3">Celkem materiál${bezCeny ? ' (bez položek bez ceny)' : ''}</td><td class="c">${cislo(celkem)} Kč</td>`
+      h += `<tfoot><tr><td colspan="3">Celkem materiál${bezCeny ? ' (materiál bez ceny nezapočten)' : ''}</td><td class="c">${cislo(celkem)} Kč</td>`
         + (v.zvlast ? '<td></td><td></td>' : '') + '</tr></tfoot>';
     }
     h += '</table>';
-    const zdroj = T.materialy.zdroj();
-    if (sCenou && zdroj) h += `<p class="pozn">Ceny podle katalogu ${esc(zdroj.nazev)} bez DPH, bez slev za balení – ověř aktuální cenu na webu dodavatele.</p>`;
+    const zdroje = pouziteZdroje(v);
+    if (sCenou && zdroje.length) h += `<p class="pozn">Ceny podle katalogu ${zdroje.map(z => esc(z.nazev)).join(' a ')} bez DPH, bez slev za balení – ověř aktuální cenu na webu obchodu.</p>`;
     const n = T.materialy.nastaveni();
     h += '<p class="pozn">Čísla v nákresech = řádek v kusovníku (legenda pod každým nákresem).</p>';
-    h += `<p class="pozn">Prořez pily ${n.prorez} mm · u řeziva přídavek ${n.pridavekDelka} mm na délku a ${n.pridavekSirka} mm na šířku slepovaného panelu (změníš v záložce Materiály a nastavení).</p>`;
+    h += `<p class="pozn">Prořez pily ${n.prorez} mm · u řeziva přídavek ${n.pridavekDelka} mm na délku a ${n.pridavekSirka} mm na šířku slepovaného panelu (změníš v záložce Materiály).</p>`;
 
     v.desky.forEach(r => {
       h += `<h3>${esc(r.mat.nazev)} – nářezový plán</h3>`;
-      if (r.formaty.length > 1) h += `<p class="pozn">Zvažované formáty: ${r.formaty.map(f => `${f.formatD} × ${f.formatS}${f.cena ? ` (${cislo(f.cena)} Kč)` : ''}`).join(', ')}.</p>`;
+      if (r.formaty.length > 1) h += `<details class="pozn"><summary>Proč tenhle formát? Porovnáno ${r.formaty.length} formátů desky</summary>${r.formaty.map(f => `${f.formatD} × ${f.formatS}${f.cena ? ` (${cislo(f.cena)} Kč)` : ''}`).join(', ')}.</details>`;
       h += '<div class="desky">';
       r.listy.forEach((list, i) => {
         h += `<figure>${svgDeska(r.mat, list)}<figcaption>Deska ${i + 1} / ${r.listy.length} · ${list.format.formatD} × ${list.format.formatS}${r.mat.vlakno ? ' · vlákno vodorovně' : ''}</figcaption></figure>`;
@@ -325,9 +374,16 @@ window.Truhla = window.Truhla || {};
     });
     v.rezivo.forEach(r => {
       if (!r.prkna.length) return;
-      h += `<h3>${esc(r.mat.nazev)} – dělení prken</h3><figure>${svgRezivo(r)}</figure>${legenda(r)}`;
+      h += `<h3>${esc(r.mat.nazev)} – řezání na délku</h3><figure>${svgRezivo(r)}</figure>${legenda(r)}`;
     });
     el.innerHTML = h;
+  }
+
+  // katalogy obchodů, ze kterých je něco v nákupu
+  function pouziteZdroje(v) {
+    const d = new Set();
+    v.desky.concat(v.rezivo).forEach(r => r.nakup.forEach(n => d.add(n.format.dodavatel)));
+    return T.materialy.zdroje().filter(z => d.has(z.nazev));
   }
 
   // Objednávka jako prostý text (do e-mailu nebo k pultu): položky po dodavatelích s kódem a cenou,
@@ -383,10 +439,9 @@ window.Truhla = window.Truhla || {};
         radky.push('');
       });
     }
-    const zdroj = T.materialy.zdroj();
-    if (zdroj) radky.push(`Ceny podle katalogu ${zdroj.nazev} staženého ${new Date(zdroj.stazeno).toLocaleDateString('cs-CZ')}, bez DPH – orientační, prosím o potvrzení aktuální ceny a dostupnosti.`);
+    pouziteZdroje(v).forEach(z => radky.push(`Ceny podle katalogu ${z.nazev} staženého ${new Date(z.stazeno).toLocaleDateString('cs-CZ')}, bez DPH – orientační, prosím o potvrzení aktuální ceny a dostupnosti.`));
     return radky.join('\n') + '\n';
   }
 
-  T.narez = { spocitej, vykresli, lamely, objednavka };
+  T.narez = { spocitej, vykresli, lamely, objednavka, rozdeleni };
 })(window.Truhla);

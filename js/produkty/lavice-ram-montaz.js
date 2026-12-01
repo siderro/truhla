@@ -28,7 +28,7 @@ window.Truhla = window.Truhla || {};
   T.produkty['lavice-ram-montaz'] = {
     id: 'lavice-ram-montaz',
     nazev: 'Rámová lavice – montáž na místě',
-    podtitul: 'rám s luby slepený v dílně a přenesený prázdný, stěny přišroubované zevnitř, dno na lištách',
+    podtitul: 'rám s luby slepený v dílně, stěny a dno přišroubované až na místě',
     narocnost: 1,
     kategorie: 'lavice',
     predvolby: [

@@ -14,7 +14,7 @@ window.Truhla = window.Truhla || {};
   const produkt = () => T.produkty[stav.produkt];
   // parametry společné všem výrobkům
   const SPOLECNE = [
-    { sekce: 'material', klic: 'pocet', nazev: 'Počet kusů', typ: 'cislo', min: 1, max: 20, krok: 1, vychozi: 1, jednotka: 'ks' },
+    { skupina: 'Rozměry', klic: 'pocet', nazev: 'Počet kusů', napoveda: 'řežou se společně', typ: 'cislo', min: 1, max: 20, krok: 1, vychozi: 1, jednotka: 'ks' },
   ];
   const parametry = () => produkt().parametry.concat(SPOLECNE);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -25,7 +25,7 @@ window.Truhla = window.Truhla || {};
     return v;
   }
   function novyStav(idProduktu) {
-    return { produkt: idProduktu, nazev: 'Nový projekt', params: vychoziParametry(T.produkty[idProduktu]) };
+    return { produkt: idProduktu, nazev: 'Nový projekt', zdroj: stav ? stav.zdroj : undefined, params: vychoziParametry(T.produkty[idProduktu]) };
   }
   function nastavStav(s) {
     if (!s || !T.produkty[s.produkt]) s = novyStav(T.produkty[VYCHOZI_PRODUKT] ? VYCHOZI_PRODUKT : Object.keys(T.produkty)[0]);
@@ -33,13 +33,18 @@ window.Truhla = window.Truhla || {};
     if (pr.migruj && s.params) pr.migruj(s.params);
     s.params = Object.assign(vychoziParametry(pr), s.params || {});
     SPOLECNE.concat(pr.parametry).forEach(d => { if (d.typ === 'material') s.params[d.klic] = M.normalizuj(s.params[d.klic]); });
+    if (s.zdroj !== MIX) s.zdroj = (M.zdroj(s.zdroj) || {}).id;   // starší projekty: první katalog (Démos)
+    s.pevne = s.pevne || [];
     stav = s;
     $('produkt').value = stav.produkt;
+    ulozenaVerze = null;                               // po prvním výpočtu (oznacUlozeno níž) je tohle výchozí stav
     const pr2 = produkt();
-    $('popisProduktu').innerHTML = (pr2.narocnost ? `<span class="narocnost n${pr2.narocnost}">${NAROCNOST[pr2.narocnost]}</span> ` : '') + esc(pr2.podtitul || '');
+    // text štítku náročnosti doplní výpočet (vykresliSouhrn)
+    $('popisProduktu').innerHTML = '<span class="narocnost"></span> ' + esc(pr2.podtitul || '');
     $('nazevProjektu').value = stav.nazev || '';
     vykresliFormular();
     prepocitej();
+    oznacUlozeno();
     cenyVariant();
   }
 
@@ -52,8 +57,8 @@ window.Truhla = window.Truhla || {};
   }
 
   // ---------- formulář ----------
-  // Panel shora: Výrobek → Rozměry → skupiny s hlavními parametry → Materiál (varianty s cenou, počet kusů,
-  // materiál po dílech) → skupiny jen s podrobnostmi. Všechno rozbalené; ve skupině hlavní parametry první,
+  // Panel shora: Výrobek → Rozměry (s počtem kusů) → Materiál (obchod, varianty s cenou) → skupiny s hlavními
+  // parametry → skupiny jen s podrobnostmi → Materiál po dílech. Všechno rozbalené; ve skupině hlavní parametry první,
   // závislá pole odsazená, v hlavičce počet změn a návrat k výchozím. Každé číslo má táhlo.
   // Formulář se staví jen při změně výrobku; předvolba / načtení projektu jen přepíše hodnoty (synchronizuj).
   function prvek(tag, atributy) {
@@ -63,7 +68,6 @@ window.Truhla = window.Truhla || {};
   }
 
   const kc = x => Math.round(x).toLocaleString('cs-CZ') + ' Kč';
-  const NAROCNOST = { 1: 'snadné', 2: 'střední', 3: 'náročné' };
   const KATEGORIE = [['lavice', 'Lavice s úložným prostorem'], ['predsin', 'Předsíň a bydlení'], ['dilna', 'Dílna a zahrada']];
   // díly jen pro 3D náznak (kování, elektro) nejdou do kusovníku, nářezu ani ceny
   const vyrobni = dily => dily.filter(d => !d.jen3d);
@@ -71,40 +75,207 @@ window.Truhla = window.Truhla || {};
   const MAT_PO_DILECH = 'Materiál po dílech';
   const tvarZmen = n => `${n} ${n === 1 ? 'změna' : n < 5 ? 'změny' : 'změn'}`;
 
-  // výběr materiálu: jen desky nebo jen řezivo (podle výchozího materiálu dílu), lamino jen když je zvolené
-  const typMat = d => d.typMat || (M.najdi(M.normalizuj(d.vychozi)) || {}).typ || 'oba';
+  // výběr materiálu: jen desky nebo jen řezivo (podle výchozího materiálu dílu), lamino jen když je zvolené;
+  // když některá varianta dá dílu jiný typ (např. panel slepený z prken), nabídnout oba
+  const typMat = d => {
+    if (d.typMat) return d.typMat;
+    const typ = id => (M.najdi(M.normalizuj(id)) || {}).typ;
+    const t = typ(d.vychozi);
+    const jine = (produkt().predvolby || []).some(sk => sk.moznosti.some(m => m.params[d.klic] && typ(m.params[d.klic]) !== t));
+    return jine ? 'oba' : t || 'oba';
+  };
   const LAMINO = /^Lamino/;
   const popisSkupiny = s => {
     const deska = s.typ === 'deska';
     return s.nazev + (s.cenaOd ? ` · od ${kc(s.cenaOd)}/${deska ? 'm²' : 'bm'}` : '');
   };
-  function vyberMaterialu(hodnota, typ) {
-    const sel = prvek('select');
-    const sedi = m => typ === 'oba' || m.typ === typ;
-    const skupiny = new Map([
-      ['Moje desky', M.vlastni().filter(m => m.typ === 'deska' && sedi(m))],
-      ['Moje řezivo', M.vlastni().filter(m => m.typ === 'rezivo' && sedi(m))],
-    ]);
-    M.skupiny().forEach(s => {
-      if (!sedi(s) || (LAMINO.test(s.kategorie) && s.id !== hodnota)) return;
-      const k = s.dodavatel + ' – ' + s.kategorie;
-      if (!skupiny.has(k)) skupiny.set(k, []);
-      skupiny.get(k).push(s);
+  // Obchod (zdroj katalogu) je součást projektu. Parametry si drží materiál, jak byl zvolen (předvolby jsou
+  // z Démos); pro výpočet a zobrazení se katalogový materiál převede na náhradu ze zvoleného obchodu.
+  // chybi = parametry, ke kterým obchod nic podobného nemá – počítá se s původním materiálem.
+  function vZdroji(params) {
+    if (stav.zdroj === MIX) return nejlevneji(params);
+    const p = Object.assign({}, params), chybi = [];
+    parametry().forEach(d => {
+      if (d.typ !== 'material') return;
+      const id = M.vZdroji(p[d.klic], stav.zdroj);
+      if (id) p[d.klic] = id; else chybi.push(d);
     });
-    skupiny.forEach((list, popis) => {
-      if (!list.length) return;
-      const og = prvek('optgroup', { label: popis });
-      list.forEach(m => og.append(new Option(m.skupina ? popisSkupiny(m) : m.nazev, m.id)));
-      sel.append(og);
-    });
-    return sel;
+    return { p, chybi };
   }
-  function nastavVyber(sel, hodnota) {
-    sel.value = hodnota;
-    if (sel.value !== hodnota) {
-      sel.append(new Option('Materiál už v knihovně není – vyber náhradu', hodnota, true, true));
-      sel.value = hodnota;
+
+  // Režim „Nejlevněji“: každý katalogový materiál z obchodu, kde díly z něj vyjdou nejlevněji (a všechny se
+  // vejdou na formáty). Materiál vybraný ručně (stav.pevne) se nemění. Rozměry dílů z výchozího výpočtu.
+  const MIX = 'mix';
+  function nejlevneji(params) {
+    const p = Object.assign({}, params);
+    let dily;
+    try { dily = vyrobni(produkt().generuj(p, M).dily); } catch (e) { return { p, chybi: [] }; }
+    const pocet = Math.max(1, Math.round(p.pocet || 1));
+    const volne = parametry().filter(d => d.typ === 'material' && !stav.pevne.includes(d.klic));
+    const volba = new Map();
+    new Set(volne.map(d => p[d.klic])).forEach(id => {
+      const kandidati = [...new Set(M.zdroje().map(z => M.vZdroji(id, z.id)).filter(Boolean))];
+      const casti = dily.filter(x => x.material === id);
+      if (kandidati.length < 2 || !casti.length) return;
+      let nej = id, nejCena = Infinity;
+      kandidati.forEach(k => {
+        const n = T.narez.spocitej(casti.map(x => Object.assign({}, x, { material: k })), M, pocet);
+        const radky = n.desky.concat(n.rezivo);
+        if (n.chyby.length || radky.some(r => r.cena === null)) return;
+        const cena = radky.reduce((a, r) => a + r.cena, 0);
+        if (cena < nejCena) { nej = k; nejCena = cena; }
+      });
+      volba.set(id, nej);
+    });
+    volne.forEach(d => { if (volba.has(p[d.klic])) p[d.klic] = volba.get(p[d.klic]); });
+    return { p, chybi: [] };
+  }
+  let posledniEf = null;                             // materiály posledního výpočtu (pro zobrazení ve výběrech)
+  const zobrazeny = (klic, id) => stav.zdroj === MIX ? ((posledniEf && posledniEf.p[klic]) || id) : M.vZdroji(id, stav.zdroj) || id;
+
+  // Hledání materiálu po slovech: bez ohledu na diakritiku a velikost písmen; samotné číslo = přesná tloušťka
+  // (u řeziva i šířka), takže „9“ nenajde 19 mm; „40x40“ najde „40×40“.
+  const proHledani = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/(\d)\s*[x×]\s*(\d)/g, '$1x$2');
+  const slovaHledani = t => proHledani(t).split(/\s+/).filter(Boolean);
+  const sediHledani = (m, slova, text) => slova.every(w => (/^\d+([.,]\d+)?$/.test(w)
+    ? [m.tloustka, m.typ === 'rezivo' ? m.sirka : null].includes(+w.replace(',', '.'))
+    : proHledani(text).includes(w)));
+  const rozmerMat = m => (m.typ === 'deska' ? `${m.tloustka} mm · až ${m.formatD} × ${m.formatS}` : `${m.tloustka} × ${m.sirka} · až ${m.delka} mm`);
+
+  // Výběr materiálu s hledáním (místo dlouhého <select>): tlačítko ukazuje zvolený materiál, po otevření
+  // pole „Hledat…“ a seznam ve skupinách jako dřív (Moje desky / Moje řezivo / Obchod – kategorie).
+  // Navenek se chová jako select: vlastnost value a událost change.
+  let citacVyberu = 0;
+  function vyberMaterialu(hodnota, typ) {
+    const id = 'vyberMat' + (++citacVyberu);
+    const obal = prvek('div', { className: 'vyber-mat' });
+    const tl = prvek('button', { type: 'button', className: 'vyber-mat-tlacitko' });
+    tl.setAttribute('aria-haspopup', 'listbox');
+    tl.setAttribute('aria-expanded', 'false');
+    const panel = prvek('div', { className: 'vyber-mat-panel', hidden: true });
+    const hledat = prvek('input', { type: 'search', placeholder: 'Hledat, např. překližka 9', autocomplete: 'off' });
+    hledat.setAttribute('role', 'combobox');
+    hledat.setAttribute('aria-controls', id);
+    hledat.setAttribute('aria-autocomplete', 'list');
+    hledat.setAttribute('aria-label', 'Hledat materiál');
+    const seznam = prvek('ul', { className: 'vyber-mat-seznam', id });
+    seznam.setAttribute('role', 'listbox');
+    panel.append(hledat, seznam);
+    obal.append(tl, panel);
+
+    const sedi = m => typ === 'oba' || m.typ === typ;
+    const nabidka = () => {
+      const skupiny = new Map([
+        ['Moje desky', M.vlastni().filter(m => m.typ === 'deska' && sedi(m))],
+        ['Moje řezivo', M.vlastni().filter(m => m.typ === 'rezivo' && sedi(m))],
+      ]);
+      M.skupiny().forEach(s => {
+        if ((stav.zdroj !== MIX && s.zdroj !== stav.zdroj) || !sedi(s) || (LAMINO.test(s.kategorie) && s.id !== hodn)) return;
+        const k = s.dodavatel + ' – ' + s.kategorie;
+        if (!skupiny.has(k)) skupiny.set(k, []);
+        skupiny.get(k).push(s);
+      });
+      return skupiny;
+    };
+    const cenaMat = m => (m.skupina ? m.cenaOd : m.cena && (m.typ === 'deska' ? m.cena / (m.formatD * m.formatS / 1e6) : m.cena / (m.delka / 1000)));
+    const detail = m => {
+      const c = cenaMat(m);
+      return [rozmerMat(m), c ? `od ${kc(c)}/${m.typ === 'deska' ? 'm²' : 'bm'}` : 'bez ceny', stav.zdroj === MIX && m.dodavatel].filter(Boolean).join(' · ');
+    };
+
+    let hodn = hodnota, polozky = [], aktivni = -1;
+    const popisTlacitka = () => {
+      const m = M.najdi(hodn), z = M.zdroj(stav.zdroj);
+      const nabizeno = [...nabidka().values()].some(l => l.some(x => x.id === hodn));
+      tl.textContent = '';
+      if (!m) { tl.append('Materiál už v knihovně není – vyber náhradu'); return; }
+      tl.append(prvek('span', { className: 'vzorek', style: `background:${m.barva}` }), m.nazev);
+      tl.append(prvek('small', { textContent: nabizeno ? detail(m) : `${m.dodavatel || 'vlastní'} (${z.nazev} nemá náhradu)` }));
+      tl.title = m.nazev;
+    };
+    const oznac = i => {
+      if (aktivni >= 0 && polozky[aktivni]) polozky[aktivni].classList.remove('aktivni');
+      aktivni = i;
+      if (i < 0 || !polozky[i]) { hledat.removeAttribute('aria-activedescendant'); return; }
+      polozky[i].classList.add('aktivni');
+      hledat.setAttribute('aria-activedescendant', polozky[i].id);
+      polozky[i].scrollIntoView({ block: 'nearest' });
+    };
+    const vykresli = () => {
+      const slova = slovaHledani(hledat.value);
+      seznam.textContent = '';
+      polozky = [];
+      nabidka().forEach((list, popis) => {
+        const vyhovuje = list.filter(m => sediHledani(m, slova, `${m.nazev} ${m.dodavatel || ''} ${m.kategorie || ''} ${popis}`));
+        if (!vyhovuje.length) return;
+        const h = prvek('li', { className: 'vyber-mat-skupina', textContent: popis });
+        h.setAttribute('role', 'presentation');
+        seznam.append(h);
+        vyhovuje.forEach(m => {
+          const li = prvek('li', { id: id + '-' + polozky.length, className: 'vyber-mat-polozka' });
+          li.setAttribute('role', 'option');
+          li.setAttribute('aria-selected', String(m.id === hodn));
+          li.append(prvek('span', { className: 'vzorek', style: `background:${m.barva}` }), prvek('span', { textContent: m.nazev }), prvek('small', { textContent: detail(m) }));
+          li.dataset.id = m.id;
+          seznam.append(li);
+          polozky.push(li);
+        });
+      });
+      if (!polozky.length) {
+        const li = prvek('li', { className: 'vyber-mat-nic' });
+        li.setAttribute('role', 'presentation');
+        li.append('Nic nenalezeno – ', prvek('button', { type: 'button', className: 'odkaz', textContent: 'přidej vlastní materiál' }));
+        li.querySelector('button').addEventListener('click', () => { zavri(); document.querySelector('.zalozky [data-tab="knihovna"]').click(); });
+        seznam.append(li);
+      }
+      const vybrany = polozky.findIndex(li => li.dataset.id === hodn);
+      oznac(vybrany >= 0 ? vybrany : polozky.length ? 0 : -1);
+    };
+    const venku = e => { if (!obal.contains(e.target)) zavri(); };
+    const otevri = (text = '') => {
+      if (!panel.hidden) return;
+      panel.hidden = false;
+      tl.setAttribute('aria-expanded', 'true');
+      hledat.value = text;
+      vykresli();
+      hledat.focus();
+      document.addEventListener('pointerdown', venku);
+    };
+    function zavri(fokus) {
+      if (panel.hidden) return;
+      panel.hidden = true;
+      tl.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('pointerdown', venku);
+      if (fokus) tl.focus();
     }
+    const vyber = li => {
+      if (!li) return;
+      zavri(true);
+      if (li.dataset.id === hodn) return;
+      obal.value = li.dataset.id;
+      obal.dispatchEvent(new Event('change'));
+    };
+
+    tl.addEventListener('click', () => (panel.hidden ? otevri() : zavri()));
+    tl.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); otevri(); }
+      else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') { e.preventDefault(); otevri(e.key); }
+    });
+    hledat.addEventListener('input', vykresli);
+    hledat.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); oznac(Math.min(polozky.length - 1, aktivni + 1)); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); oznac(Math.max(0, aktivni - 1)); }
+      else if (e.key === 'Enter') { e.preventDefault(); vyber(polozky[aktivni]); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); zavri(true); }
+      else if (e.key === 'Tab') zavri();
+    });
+    seznam.addEventListener('pointermove', e => { const li = e.target.closest('.vyber-mat-polozka'); if (li) oznac(polozky.indexOf(li)); });
+    seznam.addEventListener('click', e => vyber(e.target.closest('.vyber-mat-polozka')));
+
+    Object.defineProperty(obal, 'value', { get: () => hodn, set: v => { hodn = v; popisTlacitka(); } });
+    Object.defineProperty(obal, 'id', { get: () => tl.id, set: v => { tl.id = v; } });   // <label for> míří na tlačítko
+    popisTlacitka();
+    return obal;
   }
 
   function popisek(d, id) {
@@ -156,9 +327,12 @@ window.Truhla = window.Truhla || {};
       const sel = d.typ === 'material' ? vyberMaterialu(stav.params[d.klic], typMat(d)) : prvek('select');
       if (d.typ === 'volba') d.moznosti.forEach(([hod, popis]) => sel.append(new Option(popis, hod)));
       sel.id = id;
-      sel.addEventListener('change', () => nastav(d, sel.value));
+      sel.addEventListener('change', () => {
+        if (d.typ === 'material' && !stav.pevne.includes(d.klic)) stav.pevne.push(d.klic);   // ruční volba – Nejlevněji ji nemění
+        nastav(d, sel.value);
+      });
       r.append(sel);
-      r._nastav = v => nastavVyber(sel, v);
+      r._nastav = v => { sel.value = d.typ === 'material' ? zobrazeny(d.klic, v) : v; };
     }
     r._nastav(stav.params[d.klic]);
     return r;
@@ -184,6 +358,7 @@ window.Truhla = window.Truhla || {};
         b.append(prvek('span', { className: 'predvolba-nazev', textContent: m.nazev }), prvek('span', { className: 'predvolba-cena' }));
         b.addEventListener('click', () => {
           Object.assign(stav.params, predvolbaParams(m));
+          stav.pevne = stav.pevne.filter(k => !(k in m.params));
           synchronizuj();
           prepocitej();
           cenyVariant();
@@ -196,6 +371,31 @@ window.Truhla = window.Truhla || {};
     });
   }
 
+  // výběr obchodu, podle jehož katalogu se počítá materiál a cena
+  function vykresliZdroje(f) {
+    const zdroje = M.zdroje();
+    if (zdroje.length < 2) return;
+    const box = prvek('div', { className: 'zdroje' });
+    box.append(prvek('span', { className: 'zdroje-nadpis', id: 'zdroje-nadpis', textContent: 'Nakupuji v' }));
+    const tlacitka = prvek('div', { className: 'zdroje-tlacitka', role: 'group' });
+    tlacitka.setAttribute('aria-labelledby', 'zdroje-nadpis');
+    zdroje.concat([{ id: MIX, nazev: 'Nejlevněji', popis: 'Každý materiál z obchodu, kde díly z něj vyjdou levněji (a vejdou se na jeho formáty); ručně vybraný materiál zůstává' }]).forEach(z => {
+      const b = prvek('button', { type: 'button', className: 'zdroj' + (z.id === stav.zdroj ? ' aktivni' : ''), textContent: z.nazev,
+        title: z.popis || `Katalog ${z.web}, staženo ${new Date(z.stazeno).toLocaleDateString('cs-CZ')}` });
+      b.setAttribute('aria-pressed', z.id === stav.zdroj);
+      b.addEventListener('click', () => {
+        if (stav.zdroj === z.id) return;
+        stav.zdroj = z.id;
+        vykresliFormular();
+        prepocitej();
+        cenyVariant();
+      });
+      tlacitka.append(b);
+    });
+    box.append(tlacitka);
+    f.append(box);
+  }
+
   // zvýrazní předvolbu, která odpovídá aktuálním parametrům, a vypíše její popis
   function aktualizujPredvolby() {
     document.querySelectorAll('#formular .predvolby').forEach(box => {
@@ -206,7 +406,7 @@ window.Truhla = window.Truhla || {};
         b.setAttribute('aria-pressed', shoda);
         if (shoda && !aktivni) aktivni = b._predvolba;
       });
-      box.querySelector('.predvolby-popis').textContent = aktivni ? aktivni.popis : 'Vlastní kombinace – materiál zvolený po dílech.';
+      box.querySelector('.predvolby-popis').textContent = aktivni ? aktivni.popis : 'Vlastní výběr – upraveno v materiálu po dílech.';
     });
   }
 
@@ -217,13 +417,16 @@ window.Truhla = window.Truhla || {};
     casovacCen = setTimeout(() => {
       const pocet = Math.max(1, Math.round(stav.params.pocet || 1));
       document.querySelectorAll('#formular .predvolba').forEach(b => {
-        let cena = 0;
+        let cena = 0, neuplne = false;
         try {
-          const v = produkt().generuj(Object.assign({}, stav.params, predvolbaParams(b._predvolba)), M);
+          const v = produkt().generuj(vZdroji(Object.assign({}, stav.params, predvolbaParams(b._predvolba))).p, M);
           const n = T.narez.spocitej(vyrobni(v.dily), M, pocet);
           cena = n.desky.concat(n.rezivo).reduce((a, r) => a + (r.cena || 0), 0);
+          neuplne = n.chyby.length > 0;
         } catch (e) { /* cena se nezobrazí */ }
-        b.querySelector('.predvolba-cena').textContent = cena ? kc(cena) : '';
+        const el = b.querySelector('.predvolba-cena');
+        el.textContent = cena ? kc(cena) + (neuplne ? ' · neúplné' : '') : '';
+        el.title = neuplne ? 'Některé díly se nevejdou na formáty tohoto materiálu – cena je bez nich' : '';
       });
     }, 250);
   }
@@ -270,17 +473,26 @@ window.Truhla = window.Truhla || {};
       if (!skupiny.has(x.skupina)) skupiny.set(x.skupina, []);
       skupiny.get(x.skupina).push(x);
     });
-    // pořadí: Rozměry → skupiny s hlavními parametry → Materiál (varianty, počet, po dílech) → jen podrobné skupiny
-    const nazvy = [...skupiny.keys()].filter(n => n !== MAT_PO_DILECH);
+    // pořadí: Rozměry → Materiál (obchod, varianty) → skupiny s hlavními parametry → jen podrobné skupiny → Materiál po dílech
+    const nazvy = [...skupiny.keys()].filter(n => n !== MAT_PO_DILECH && n !== 'Rozměry');
     const hlavni = nazvy.filter(n => skupiny.get(n).some(x => x.hlavni));
-    const poradi = hlavni.sort((a, b) => (b === 'Rozměry') - (a === 'Rozměry'))
-      .concat(['#material'], skupiny.has(MAT_PO_DILECH) ? [MAT_PO_DILECH] : [], nazvy.filter(n => !hlavni.includes(n)));
+    const poradi = (skupiny.has('Rozměry') ? ['Rozměry'] : []).concat(['#material'], hlavni,
+      nazvy.filter(n => !hlavni.includes(n)), skupiny.has(MAT_PO_DILECH) ? [MAT_PO_DILECH] : []);
 
     poradi.forEach(nazev => {
       if (nazev === '#material') {
         const sec = blokSkupiny('Materiál', 'skupina-material');
+        vykresliZdroje(sec);
         vykresliPredvolby(sec);
         mimo.forEach(d => sec.append(radek(d)));
+        if (skupiny.has(MAT_PO_DILECH)) {
+          const odkaz = prvek('button', { type: 'button', className: 'odkaz-po-dilech', textContent: 'Upravit materiál po dílech ↓' });
+          odkaz.addEventListener('click', () => {
+            const cil = document.querySelector(`#formular .skupina[data-skupina="${MAT_PO_DILECH}"]`);
+            if (cil) cil.scrollIntoView({ block: 'start', behavior: 'smooth' });
+          });
+          sec.append(odkaz);
+        }
         f.append(sec);
         return;
       }
@@ -292,6 +504,7 @@ window.Truhla = window.Truhla || {};
       zpet.addEventListener('click', () => {
         const z = zaklad();
         polozky.forEach(x => { stav.params[x.d.klic] = z[x.d.klic]; });
+        stav.pevne = stav.pevne.filter(k => !polozky.some(x => x.d.klic === k));
         synchronizuj();
         prepocitej();
         cenyVariant();
@@ -356,8 +569,10 @@ window.Truhla = window.Truhla || {};
   // ---------- výpočet ----------
   function prepocitej() {
     let v;
+    const ef = vZdroji(stav.params);
+    posledniEf = ef;
     try {
-      v = produkt().generuj(stav.params, M);
+      v = produkt().generuj(ef.p, M);
     } catch (e) {
       console.error(e);
       $('varovani').innerHTML = `<div class="chyba">Chyba výpočtu: ${esc(e.message)}</div>`;
@@ -367,21 +582,43 @@ window.Truhla = window.Truhla || {};
     const narez = T.narez.spocitej(vyrobni(v.dily), M, pocet);
     posledniNarez = narez;
     posledniVysledek = { v, pocet };
-    T.kusovnik.vykresli($('tab-kusovnik'), vyrobni(v.dily), M, pocet, v.kovani);
+    T.kusovnik.vykresli($('tab-kusovnik'), vyrobni(v.dily), M, pocet, v.kovani, v.souhrn);
     T.narez.vykresli($('tab-spotreba'), narez);
     T.cepy.vykresli($('tab-cepy'), v.vykresy, pocet);
     vykresliSouhrn(v, narez, pocet);
     aktualizujPredvolby();
     aktualizujZmeny();
-    $('varovani').innerHTML = v.varovani.map(vykresliVarovani).join('')
-      + narez.chyby.map(t => `<div class="chyba">${esc(t)}</div>`).join('');
-    $('rozmery').textContent = v.souhrn;
+    // v režimu Nejlevněji se volba obchodu mění s rozměry – výběry materiálu ukázat podle výpočtu
+    if (stav.zdroj === MIX) document.querySelectorAll('#formular .pole-material').forEach(r => r._nastav(stav.params[r.dataset.klic]));
+    const z = M.zdroj(stav.zdroj);
+    const nahrady = ef.chybi.length ? [{ klic: ef.chybi.map(d => d.klic),
+      text: `${z.nazev} nemá nic podobného pro: ${ef.chybi.map(d => d.nazev).join(', ')} – počítáno s materiálem z jiného obchodu.` }] : [];
+    $('varovani').innerHTML = nahrady.concat(v.varovani, narez.upozorneni).map(vykresliVarovani).join('')
+      + [...new Set(narez.chyby)].map(t => {                          // stejný díl víckrát → jedna hláška s počtem
+        const n = narez.chyby.filter(x => x === t).length;
+        return `<div class="chyba">${esc(t)}${n > 1 ? ` (${n} ks)` : ''}</div>`;
+      }).join('');
+    // v náhledu jen rozměry a objem, celý souhrn konstrukce je nahoře v kusovníku
+    const casti = (v.souhrn || '').split(' · ');
+    $('rozmery').textContent = [casti[0], ...casti.slice(1).filter(c => /úložn|objem/.test(c))].join(' · ');
+    $('rozmery').title = v.souhrn || '';
     // tlačítko kloubu: víko na pantech, nebo skládání (výrobek si dá vlastní popisky)
     popiskyKloubu = v.kloub || ['Otevřít víko', 'Zavřít víko'];
     $('btnViko').hidden = !v.dily.some(d => d.skupina === 'viko' || d.boxy.some(b => b.pant));
     $('btnViko').textContent = popiskyKloubu[T.viewer.kloubOtevren() ? 1 : 0];
     T.viewer.update({ dily: v.dily, M, klic: stav.produkt });
     T.ulozeni.ulozAktualni(stav);
+    ukazNeulozeno();
+  }
+
+  // tečka na „Uložit“, když se projekt liší od uložené verze (nový projekt: od výchozího stavu)
+  let ulozenaVerze = null;
+  const otisk = () => JSON.stringify(stav);
+  function oznacUlozeno() { ulozenaVerze = otisk(); ukazNeulozeno(); }
+  function ukazNeulozeno() {
+    const zmena = ulozenaVerze !== null && otisk() !== ulozenaVerze;
+    $('btnUlozit').classList.toggle('neulozeno', zmena);
+    $('btnUlozit').title = zmena ? 'Projekt má neuložené změny' : '';
   }
 
   // ---------- varování s odkazem na pole ----------
@@ -414,22 +651,37 @@ window.Truhla = window.Truhla || {};
   function vykresliSouhrn(v, narez, pocet) {
     const radky = narez.desky.concat(narez.rezivo);
     const cena = radky.reduce((a, r) => a + (r.cena || 0), 0);
-    const bezCeny = radky.some(r => r.cena === null);
-    const vyk = v.vykresy || [];
-    const soucet = f => vyk.reduce((a, x) => a + f(x) * x.ks, 0) * pocet;
-    const vyrezu = soucet(x => x.vyrezu), dlabu = soucet(x => x.dlabu), drazek = soucet(x => (x.drazky || []).length);
-    const sikmych = soucet(x => x.sikmych || 0);
+    const bezCeny = [...new Set(radky.filter(r => r.cena === null).map(r => r.mat.nazev))];
+    const { vyrezu, dlabu, drazek, sikmych } = praceNaSpojich(v, pocet);
     const dilu = vyrobni(v.dily).reduce((a, d) => a + d.pocet, 0) * pocet;
-    // hrubé body práce na spojích: dlab ručně ≈ 4 výřezy, drážka ≈ 3
-    const body = vyrezu + 4 * dlabu + 3 * drazek + sikmych;
-    const [narocnost, trida] = body < 60 ? ['snadné', 'snadne'] : body < 150 ? ['střední', 'stredni'] : ['náročné', 'narocne'];
+    const [narocnost, trida] = narocnostVyrobku(v);
     const kus = (hodnota, popis, cls = '') => `<div class="souhrn-kus ${cls}"><strong>${hodnota}</strong><span>${popis}</span></div>`;
-    let h = kus(cena ? kc(cena) : '—', 'materiál bez DPH' + (bezCeny ? ' (bez položek bez ceny)' : ''))
+    const popisCeny = 'materiál bez DPH' + (bezCeny.length ? `<br>chybí cena: ${esc(bezCeny.join(', '))}` : '')
+      + (narez.chyby.length ? '<br>bez dílů, které se nevešly' : '');
+    let h = kus(cena ? kc(cena) : '—', popisCeny)
       + kus(`${dilu} ks`, 'dílů')
       + kus([vyrezu && `${vyrezu} výřezů`, dlabu && `${dlabu} dlabů`, drazek && `${drazek} drážek`, sikmych && `${sikmych} šikmých řezů`].filter(Boolean).join(' · ') || 'bez spojů', 'práce na spojích')
       + kus(narocnost, 'náročnost ruční výroby', trida);
     const tip = dlabu > 20 && produkt().tipNarocnost;
     $('souhrnVyroby').innerHTML = h + (tip ? `<p class="souhrn-tip">${esc(tip)}</p>` : '');
+    // štítek pod výběrem výrobku ukazuje tutéž náročnost jako dlaždice
+    const stitek = $('popisProduktu').querySelector('.narocnost');
+    if (stitek) { stitek.textContent = narocnost; stitek.className = `narocnost n${NAROCNOST_TRIDY.indexOf(trida) + 1}`; }
+  }
+
+  // operace na spojích podle výkresů (pocetDrazek = drážky i na plochách mimo hlavní pohled)
+  function praceNaSpojich(v, pocet) {
+    const vyk = v.vykresy || [];
+    const soucet = f => vyk.reduce((a, x) => a + f(x) * x.ks, 0) * pocet;
+    return { vyrezu: soucet(x => x.vyrezu), dlabu: soucet(x => x.dlabu),
+      drazek: soucet(x => x.pocetDrazek ?? (x.drazky || []).length), sikmych: soucet(x => x.sikmych || 0) };
+  }
+  // náročnost jednoho kusu (nezávisí na počtu kusů): hrubé body – dlab ručně ≈ 4 výřezy, drážka ≈ 3
+  const NAROCNOST_TRIDY = ['snadne', 'stredni', 'narocne'];
+  function narocnostVyrobku(v) {
+    const { vyrezu, dlabu, drazek, sikmych } = praceNaSpojich(v, 1);
+    const body = vyrezu + 4 * dlabu + 3 * drazek + sikmych;
+    return body < 60 ? ['snadné', 'snadne'] : body < 150 ? ['střední', 'stredni'] : ['náročné', 'narocne'];
   }
 
   // ---------- knihovna materiálů ----------
@@ -460,19 +712,22 @@ window.Truhla = window.Truhla || {};
         + `<td><button class="maly" data-smazat="${esc(m.id)}" title="Smazat">✕</button></td></tr>`;
     });
     h += '</tbody></table></div><button id="pridatRezivo">+ Přidat řezivo</button>'
-      + '<p><button id="obnovitMaterialy">Obnovit výchozí materiály</button></p>';
+      + '<p class="obnovit-materialy"><button id="obnovitMaterialy" title="Smaže tvoje úpravy vlastních desek a řeziva">Obnovit výchozí materiály…</button></p>';
 
     const kategorie = [...new Set(M.katalog().map(m => m.kategorie))];
     if (kategorie.length) {
-      h += `<h3>Katalog Démos trade</h3><p class="pozn">${M.katalog().length} položek z demos-trade.cz, staženo ${esc(M.katalogStazeno() || '?')}. `
-        + 'Ceny jsou orientační, v Kč bez DPH za kus. Katalogové položky nabízí výběr materiálu u každého dílu; '
-        + 'pokud chceš u některé změnit ořez, barvu apod., zkopíruj ji do vlastních.</p>'
+      const zdroje = M.zdroje(), pocet = z => M.katalog().filter(m => m.dodavatel === z.nazev).length;
+      h += `<h3>Katalogy obchodů</h3><p class="pozn">${zdroje.map(z => `${esc(z.nazev)}: ${pocet(z)} položek z ${esc(z.web)}, staženo ${esc(new Date(z.stazeno).toLocaleDateString('cs-CZ'))}`).join(' · ')}. `
+        + 'Ceny jsou orientační, v Kč bez DPH za kus (OBI přepočteno z ceny s DPH). Obchod zvolíš v panelu u Materiálu. '
+        + 'Chceš-li u položky změnit ořez nebo barvu, zkopíruj ji do vlastních.</p>'
         + '<div class="filtr-katalogu">'
+        + '<select id="katalogZdroj" aria-label="Obchod"><option value="">Všechny obchody</option>'
+        + zdroje.map(z => `<option${z.nazev === filtrKatalogu.dodavatel ? ' selected' : ''}>${esc(z.nazev)}</option>`).join('') + '</select>'
         + `<input type="search" id="katalogHledat" placeholder="Hledat (např. buk 18, OSB, bílá)…" aria-label="Hledat v katalogu" value="${esc(filtrKatalogu.text)}">`
         + '<select id="katalogKategorie" aria-label="Kategorie"><option value="">Všechny kategorie</option>'
         + kategorie.map(k => `<option${k === filtrKatalogu.kategorie ? ' selected' : ''}>${esc(k)}</option>`).join('') + '</select>'
-        + `<label><input type="checkbox" id="katalogSkladem"${filtrKatalogu.skladem ? ' checked' : ''}> jen skladem</label>`
-        + '</div><div class="posuv"><table class="tabulka"><thead><tr><th>Název</th><th>Rozměr</th><th class="c">Cena bez DPH</th><th>Dostupnost</th><th>Kód</th><th></th></tr></thead>'
+        + `<label><input type="checkbox" id="katalogSkladem"${filtrKatalogu.skladem ? ' checked' : ''}> jen skladem (OBI skladovost neuvádí)</label>`
+        + '</div><div class="posuv"><table class="tabulka"><thead><tr><th>Název</th><th>Obchod</th><th>Rozměr</th><th class="c">Cena bez DPH</th><th>Dostupnost</th><th>Kód</th><th></th></tr></thead>'
         + '<tbody id="katalogRadky"></tbody></table></div><p class="pozn" id="katalogPocet"></p>';
     }
 
@@ -481,24 +736,27 @@ window.Truhla = window.Truhla || {};
     if (kategorie.length) vykresliKatalog();
   }
 
-  const filtrKatalogu = { text: '', kategorie: '', skladem: false };
-  const MAX_RADKU_KATALOGU = 200;
+  const filtrKatalogu = { text: '', kategorie: '', skladem: false, dodavatel: '' };
+  const KROK_KATALOGU = 50;
+  let radkuKatalogu = KROK_KATALOGU;               // kolik řádků katalogu je vidět (Zobrazit další)
 
   function vykresliKatalog() {
-    const slova = filtrKatalogu.text.toLowerCase().split(/\s+/).filter(Boolean);
+    const slova = slovaHledani(filtrKatalogu.text);
     const vyhovuje = M.katalog().filter(m =>
-      (!filtrKatalogu.kategorie || m.kategorie === filtrKatalogu.kategorie)
+      (!filtrKatalogu.dodavatel || m.dodavatel === filtrKatalogu.dodavatel)
+      && (!filtrKatalogu.kategorie || m.kategorie === filtrKatalogu.kategorie)
       && (!filtrKatalogu.skladem || m.dostupnost === 'skladem')
-      && slova.every(w => (m.nazev + ' ' + m.puvodniNazev + ' ' + m.kod).toLowerCase().includes(w)));
-    $('katalogRadky').innerHTML = vyhovuje.slice(0, MAX_RADKU_KATALOGU).map(m => {
+      && sediHledani(m, slova, `${m.nazev} ${m.puvodniNazev} ${m.kod}`));
+    $('katalogRadky').innerHTML = vyhovuje.slice(0, radkuKatalogu).map(m => {
       const rozmer = m.typ === 'deska' ? `${m.formatD} × ${m.formatS} × ${m.tloustka}` : `${m.tloustka} × ${m.sirka} × ${m.delka}`;
-      return `<tr><td><span class="vzorek" style="background:${esc(m.barva)}"></span>${esc(m.nazev)}</td><td>${rozmer}</td>`
+      return `<tr><td><span class="vzorek" style="background:${esc(m.barva)}"></span>${esc(m.nazev)}</td><td>${esc(m.dodavatel)}</td><td>${rozmer}</td>`
         + `<td class="c">${m.cena ? kc(m.cena) : '—'}</td><td>${esc(m.dostupnost)}</td>`
         + `<td><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.kod)}</a></td>`
         + `<td><button class="maly" data-kopirovat="${esc(m.id)}" title="Zkopírovat do vlastních materiálů">Kopírovat</button></td></tr>`;
     }).join('');
-    $('katalogPocet').textContent = vyhovuje.length > MAX_RADKU_KATALOGU
-      ? `Zobrazeno prvních ${MAX_RADKU_KATALOGU} z ${vyhovuje.length} – zpřesni hledání.`
+    const zbyva = vyhovuje.length - radkuKatalogu;
+    $('katalogPocet').innerHTML = zbyva > 0
+      ? `Zobrazeno ${radkuKatalogu} z ${vyhovuje.length} položek. <button type="button" id="katalogDalsi">Zobrazit dalších ${Math.min(KROK_KATALOGU, zbyva)}</button>`
       : `${vyhovuje.length} položek.`;
   }
 
@@ -511,14 +769,16 @@ window.Truhla = window.Truhla || {};
   function navazKnihovnu() {
     const el = $('tab-knihovna');
     el.addEventListener('input', e => {
-      if (e.target.id === 'katalogHledat') { filtrKatalogu.text = e.target.value; vykresliKatalog(); }
+      if (e.target.id === 'katalogHledat') { filtrKatalogu.text = e.target.value; radkuKatalogu = KROK_KATALOGU; vykresliKatalog(); }
     });
     el.addEventListener('change', e => {
       const t = e.target;
       if (t.id === 'katalogHledat') return;
-      if (t.id === 'katalogKategorie' || t.id === 'katalogSkladem') {
+      if (t.id === 'katalogKategorie' || t.id === 'katalogSkladem' || t.id === 'katalogZdroj') {
+        filtrKatalogu.dodavatel = $('katalogZdroj').value;
         filtrKatalogu.kategorie = $('katalogKategorie').value;
         filtrKatalogu.skladem = $('katalogSkladem').checked;
+        radkuKatalogu = KROK_KATALOGU;
         vykresliKatalog();
       } else if (t.dataset.nast) {
         M.nastav(t.dataset.nast, Math.max(0, t.valueAsNumber || 0));
@@ -532,6 +792,7 @@ window.Truhla = window.Truhla || {};
     });
     el.addEventListener('click', e => {
       const t = e.target;
+      if (t.id === 'katalogDalsi') { radkuKatalogu += KROK_KATALOGU; vykresliKatalog(); return; }
       if (t.dataset.kopirovat) {
         const m = M.zkopiruj(t.dataset.kopirovat);
         if (m) { vykresliKnihovnu(); poZmeneMaterialu(); toast(`Zkopírováno do vlastních: ${m.nazev}`); }
@@ -559,12 +820,13 @@ window.Truhla = window.Truhla || {};
   }
 
   function navazProjekty() {
-    $('nazevProjektu').addEventListener('input', e => { stav.nazev = e.target.value; T.ulozeni.ulozAktualni(stav); });
+    $('nazevProjektu').addEventListener('input', e => { stav.nazev = e.target.value; T.ulozeni.ulozAktualni(stav); ukazNeulozeno(); });
     $('btnUlozit').addEventListener('click', () => {
       stav.nazev = stav.nazev.trim() || 'Bez názvu';
       $('nazevProjektu').value = stav.nazev;
       T.ulozeni.uloz(stav);
       obnovSeznam(stav.nazev);
+      oznacUlozeno();
       toast(`Uloženo: ${stav.nazev}`);
     });
     $('seznamProjektu').addEventListener('change', e => {
@@ -667,7 +929,7 @@ window.Truhla = window.Truhla || {};
       stahniTxt(T.kusovnik.text(vyrobni(v.dily), M, { projekt, vyrobek: produkt().nazev, souhrn: v.souhrn, pocet, kovani: v.kovani }), 'kusovnik', projekt);
     });
     // figurína člověka pro měřítko vedle výrobku – volba se pamatuje v prohlížeči
-    const popisPostav = () => { $('btnPostavy').textContent = T.viewer.postavyVidet() ? 'Skrýt postavu' : 'Ukázat postavu'; };
+    const popisPostav = () => { $('btnPostavy').setAttribute('aria-pressed', T.viewer.postavyVidet()); };
     $('btnPostavy').addEventListener('click', () => { T.viewer.prepniPostavy(); popisPostav(); });
     popisPostav();
 
