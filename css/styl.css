@@ -83,7 +83,7 @@ main {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 340px 1fr;
+  grid-template-columns: 408px 1fr;
 }
 aside {
   overflow-y: auto;
@@ -101,33 +101,39 @@ aside {
 .narocnost { display: inline-block; padding: 0 7px; border-radius: 10px; font-size: 11px; font-weight: 600; border: 1px solid var(--okraj); background: var(--deska-bg); color: var(--text); }
 .narocnost.n1 { border-color: #7fae6e; }
 .narocnost.n3 { border-color: #c98a5a; }
-fieldset {
-  border: 1px solid var(--okraj);
-  border-radius: 8px;
-  margin: 0 0 12px;
-  padding: 8px 12px 10px;
-}
-legend { font-weight: 600; padding: 0 4px; color: var(--akcent); }
-.pole { margin: 6px 0; }
+/* Skupiny parametrů – vždy rozbalené, oddělené tenkou čarou */
+.skupina { padding: 8px 0 6px; border-top: 1px solid var(--okraj); }
+.skupina:first-child { border-top: 0; padding-top: 0; }
+.skupina[hidden] { display: none; }
+.skupina-hlava { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
+.skupina-hlava h3 { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--akcent); }
+.skupina-zmeny { margin-left: auto; color: var(--akcent); font-size: 12px; }
+.skupina-zpet { padding: 0 6px; font-size: 11px; color: var(--tlumeny); }
+.skupina-zpet[hidden] { display: none; }
+
+/* Řádek parametru: popisek vlevo (zalomí se), ovládání vpravo */
+.pole { margin: 3px 0; padding: 2px 4px; margin-inline: -4px; border-radius: 6px; }
 .pole[hidden] { display: none; }
-.pole > label { display: block; color: var(--tlumeny); font-size: 13px; margin-bottom: 2px; }
-.napoveda { font-size: 12px; opacity: 0.75; }
-.napoveda::before { content: '· '; }
+.pole > label { color: var(--text); font-size: 13px; line-height: 1.3; }
+.napoveda { display: block; font-size: 11px; color: var(--tlumeny); }
 /* změněná hodnota proti výchozí (nebo zvolené variantě): tečka za popiskem */
-.pole.zmeneno > label::after { content: ' ●'; color: var(--akcent); font-size: 9px; vertical-align: 2px; }
-/* pole závislé na přepínači nad ním */
-.pole.zavisle { margin-left: 8px; padding-left: 12px; border-left: 2px solid var(--okraj); }
-/* bez táhla: popisek vlevo, pole vpravo na jednom řádku */
-.pole-cislo:has(.bez-tahla) { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
-.pole-cislo:has(.bez-tahla) > label { margin: 0; }
-.ovladac.bez-tahla { grid-template-columns: 78px 26px; }
-.pole select { width: 100%; }
-.pole-prepinac { display: flex; align-items: center; gap: 8px; }
-.pole-prepinac > label { margin: 0; color: var(--text); font-size: 14px; }
-.ovladac { display: grid; grid-template-columns: 1fr 78px auto; gap: 8px; align-items: center; }
-.ovladac input[type="range"] { width: 100%; accent-color: var(--akcent); }
-.ovladac input[type="number"] { width: 100%; text-align: right; }
+.pole.zmeneno .pole-nazev::after { content: ' ●'; color: var(--akcent); font-size: 9px; vertical-align: 2px; }
+/* pole závislé na přepínači / volbě nad ním */
+.pole.zavisle { margin-left: 2px; padding-left: 10px; border-left: 2px solid var(--okraj); border-radius: 0 6px 6px 0; }
+.pole-cislo { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.ovladac { display: grid; grid-template-columns: 104px 66px 22px; gap: 6px; align-items: center; }
+.ovladac input[type="range"] { width: 100%; margin: 0; accent-color: var(--akcent); }
+.ovladac input[type="number"] { width: 100%; text-align: right; padding: 3px 6px; }
 .jednotka { color: var(--tlumeny); font-size: 12px; }
+.pole-volba > label, .pole-material > label { display: block; margin-bottom: 2px; }
+.pole select { width: 100%; padding: 3px 6px; }
+.pole-prepinac { display: flex; align-items: center; gap: 8px; }
+.pole-prepinac > label { margin: 0; }
+/* zablikání pole po kliku na varování */
+.pole.blik { animation: blik 0.5s ease-in-out 3; }
+@keyframes blik {
+  50% { background: var(--upozorneni-bg); box-shadow: 0 0 0 2px var(--akcent); }
+}
 
 /* 3D náhled */
 .nahled {
@@ -158,6 +164,10 @@ legend { font-weight: 600; padding: 0 4px; color: var(--akcent); }
 #varovani { margin-top: 10px; display: grid; gap: 6px; }
 .upozorneni, .chyba { padding: 7px 11px; border-radius: 6px; }
 .upozorneni { background: var(--upozorneni-bg); color: var(--upozorneni-text); }
+.upozorneni.s-odkazem { cursor: pointer; }
+.upozorneni.s-odkazem:hover { box-shadow: inset 0 0 0 1px var(--upozorneni-text); }
+.odkazy { white-space: nowrap; }
+.odkaz-pole { border: 0; background: none; padding: 0; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .chyba { background: var(--chyba-bg); color: var(--chyba-text); }
 
 /* Záložky */
@@ -242,8 +252,8 @@ figcaption { color: var(--tlumeny); font-size: 12px; margin-top: 4px; }
 .rezny-list tr.vyrez td { background: color-mix(in srgb, #b0402c 12%, transparent); font-weight: 600; }
 
 /* Předvolby (velikost, dřevo) */
-.predvolby { margin: 0 0 12px; }
-.predvolby-nadpis { font-weight: 600; color: var(--akcent); margin-bottom: 4px; }
+.predvolby { margin: 2px 0 8px; }
+.predvolby-nadpis { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
 .predvolby-tlacitka { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
 .predvolba { border-radius: 8px; padding: 5px 12px; display: grid; text-align: left; line-height: 1.25; }
 .predvolba-nazev { font-weight: 600; }
@@ -251,20 +261,6 @@ figcaption { color: var(--tlumeny); font-size: 12px; margin-top: 4px; }
 .predvolba.aktivni .predvolba-cena { color: inherit; opacity: 0.85; }
 .predvolba.aktivni { background: var(--akcent); color: var(--akcent-text); border-color: var(--akcent); }
 .predvolby-popis { margin: 4px 0 0; color: var(--tlumeny); font-size: 12px; min-height: 1.45em; }
-fieldset[hidden] { display: none; }
-
-/* Pokročilá nastavení */
-.sekce-material .predvolby:last-of-type { margin-bottom: 4px; }
-.podrobne-nadpis { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--tlumeny); margin: 18px 0 8px; }
-details.skupina { border: 1px solid var(--okraj); border-radius: 8px; margin: 0 0 6px; }
-details.skupina[hidden] { display: none; }
-details.skupina > summary { cursor: pointer; padding: 7px 12px; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
-details.skupina > summary::marker { color: var(--tlumeny); }
-details.skupina[open] > summary { border-bottom: 1px solid var(--okraj); }
-.skupina-zmeny { margin-left: auto; color: var(--akcent); font-weight: 400; font-size: 12px; }
-.skupina-telo { padding: 4px 12px 10px; }
-.skupina-zpet { margin-top: 8px; font-size: 12px; }
-.skupina-zpet[hidden] { display: none; }
 
 /* Menu projektu */
 details.menu { position: relative; }

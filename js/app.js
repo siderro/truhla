@@ -52,8 +52,9 @@ window.Truhla = window.Truhla || {};
   }
 
   // ---------- formulář ----------
-  // Panel shora: Výrobek → Rozměry → Provedení (výbava, závislá pole odsazená) → Materiál (varianty s cenou,
-  // počet kusů) → Podrobné nastavení (každá skupina zvlášť sbalená, počet změn, návrat k výchozím).
+  // Panel shora: Výrobek → Rozměry → skupiny s hlavními parametry → Materiál (varianty s cenou, počet kusů,
+  // materiál po dílech) → skupiny jen s podrobnostmi. Všechno rozbalené; ve skupině hlavní parametry první,
+  // závislá pole odsazená, v hlavičce počet změn a návrat k výchozím. Každé číslo má táhlo.
   // Formulář se staví jen při změně výrobku; předvolba / načtení projektu jen přepíše hodnoty (synchronizuj).
   function prvek(tag, atributy) {
     const e = document.createElement(tag);
@@ -69,12 +70,6 @@ window.Truhla = window.Truhla || {};
   const SJEDNOCENE = { 'Ozuby': 'Spoje', 'Čepy a drážky': 'Spoje', 'Drážky a čepy': 'Spoje' };
   const MAT_PO_DILECH = 'Materiál po dílech';
   const tvarZmen = n => `${n} ${n === 1 ? 'změna' : n < 5 ? 'změny' : 'změn'}`;
-
-  // stav rozbalení skupin podle výrobku – jen v prohlížeči, ne v projektu
-  const UI_KLIC = 'truhla.ui.v1';
-  let ui = {};
-  try { ui = JSON.parse(localStorage.getItem(UI_KLIC)) || {}; } catch (e) { /* bez úložiště */ }
-  const ulozUi = () => { try { localStorage.setItem(UI_KLIC, JSON.stringify(ui)); } catch (e) { /* bez úložiště */ } };
 
   // výběr materiálu: jen desky nebo jen řezivo (podle výchozího materiálu dílu), lamino jen když je zvolené
   const typMat = d => d.typMat || (M.najdi(M.normalizuj(d.vychozi)) || {}).typ || 'oba';
@@ -113,13 +108,14 @@ window.Truhla = window.Truhla || {};
   }
 
   function popisek(d, id) {
-    const lab = prvek('label', { htmlFor: id, textContent: d.nazev });
-    if (d.napoveda) lab.append(' ', prvek('span', { className: 'napoveda', textContent: d.napoveda }));
+    const lab = prvek('label', { htmlFor: id });
+    lab.append(prvek('span', { className: 'pole-nazev', textContent: d.nazev }));
+    if (d.napoveda) lab.append(prvek('span', { className: 'napoveda', textContent: d.napoveda }));
     return lab;
   }
 
   // řádek parametru; r._nastav(v) přepíše zobrazenou hodnotu bez překreslení
-  function radek(d, sTahlem) {
+  function radek(d) {
     const r = prvek('div', { className: 'pole pole-' + d.typ });
     r.dataset.klic = d.klic;
     const id = 'p-' + d.klic;
@@ -131,21 +127,18 @@ window.Truhla = window.Truhla || {};
       r._nastav = v => { cb.checked = !!v; };
     } else if (d.typ === 'cislo') {
       r.append(popisek(d, id));
-      const ovl = prvek('div', { className: 'ovladac' + (sTahlem ? '' : ' bez-tahla') });
+      const ovl = prvek('div', { className: 'ovladac' });
       const pole = prvek('input', { type: 'number', id, step: d.krok, min: d.min, max: d.max });
       const jed = prvek('span', { className: 'jednotka', id: id + '-j', textContent: d.jednotka || 'mm' });
       pole.setAttribute('aria-describedby', jed.id);
-      let tahlo = null;
-      if (sTahlem) {
-        tahlo = prvek('input', { type: 'range', min: d.min, max: d.max, step: d.krok, tabIndex: -1 });
-        tahlo.setAttribute('aria-hidden', 'true');
-        tahlo.addEventListener('input', () => { pole.value = tahlo.value; nastav(d, +tahlo.value); });
-        ovl.append(tahlo);
-      }
+      const tahlo = prvek('input', { type: 'range', min: d.min, max: d.max, step: d.krok, tabIndex: -1 });
+      tahlo.setAttribute('aria-hidden', 'true');
+      tahlo.addEventListener('input', () => { pole.value = tahlo.value; nastav(d, +tahlo.value); });
+      ovl.append(tahlo);
       pole.addEventListener('input', () => {
         const x = pole.valueAsNumber;
         if (!Number.isFinite(x)) return;
-        if (tahlo) tahlo.value = x;
+        tahlo.value = x;
         nastav(d, x);
       });
       // po opuštění pole: prázdné vrátit, mimo rozsah zarazit na kraj
@@ -157,7 +150,7 @@ window.Truhla = window.Truhla || {};
       });
       ovl.append(pole, jed);
       r.append(ovl);
-      r._nastav = v => { pole.value = v; if (tahlo) tahlo.value = v; };
+      r._nastav = v => { pole.value = v; tahlo.value = v; };
     } else {
       r.append(popisek(d, id));
       const sel = d.typ === 'material' ? vyberMaterialu(stav.params[d.klic], typMat(d)) : prvek('select');
@@ -235,16 +228,15 @@ window.Truhla = window.Truhla || {};
     }, 250);
   }
 
-  // rozřazení parametrů do sekcí; parametr může sekci (rozmery/provedeni/material/detail) určit sám,
-  // jinak: materiály a pokročilé do podrobností, čísla ze skupiny Rozměry nahoru, ostatní do provedení
+  // rozřazení parametrů do skupin (skupina platí i pro následující parametry); materiály jdou do „Materiál po dílech“.
+  // Hlavní = bez „pokrocile“, nebo s výslovnou sekcí rozmery/provedeni (přepínač a jeho závislá pole drží u sebe).
   function rozrad() {
     let sk = 'Ostatní';
     return parametry().map(d => {
       if (d.skupina) sk = d.skupina;
-      let sekce = d.sekce;
-      if (!sekce) sekce = d.typ === 'material' || d.pokrocile ? 'detail' : d.typ === 'cislo' && sk === 'Rozměry' ? 'rozmery' : 'provedeni';
-      const skupina = d.typ === 'material' ? MAT_PO_DILECH : SJEDNOCENE[sk] || sk;
-      return { d, sekce, skupina };
+      const skupina = d.typ === 'material' ? MAT_PO_DILECH : d.sekce === 'material' ? null : SJEDNOCENE[sk] || sk;
+      const hlavni = !d.pokrocile || d.sekce === 'rozmery' || d.sekce === 'provedeni';
+      return { d, skupina, hlavni };
     });
   }
 
@@ -259,59 +251,59 @@ window.Truhla = window.Truhla || {};
     return z;
   }
 
+  // skupina parametrů: nadpis, počet změn a návrat k výchozím, pod ním řádky (vždy rozbalené)
+  function blokSkupiny(nazev, trida) {
+    const sec = prvek('section', { className: 'skupina ' + (trida || '') });
+    const hlava = prvek('div', { className: 'skupina-hlava' });
+    hlava.append(prvek('h3', { textContent: nazev }));
+    sec.append(hlava);
+    return sec;
+  }
+
   function vykresliFormular() {
     const f = $('formular');
     f.innerHTML = '';
-    const roz = rozrad();
-    const sekce = (nazev, trida) => {
-      const fs = prvek('fieldset', { className: 'sekce ' + (trida || '') });
-      fs.append(prvek('legend', { textContent: nazev }));
-      f.append(fs);
-      return fs;
-    };
-    const v = s => roz.filter(x => x.sekce === s);
-    if (v('rozmery').length) { const fs = sekce('Rozměry'); v('rozmery').forEach(x => fs.append(radek(x.d, true))); }
-    if (v('provedeni').length) {
-      const fs = sekce('Provedení');
-      v('provedeni').forEach(x => { const r = radek(x.d, true); if (x.d.kdyz) r.classList.add('zavisle'); fs.append(r); });
-    }
-    const fsM = sekce('Materiál', 'sekce-material');
-    vykresliPredvolby(fsM);
-    v('material').forEach(x => fsM.append(radek(x.d, false)));
-
     const skupiny = new Map();
-    v('detail').forEach(x => {
+    const mimo = [];                                   // parametry do bloku Materiál (počet kusů)
+    rozrad().forEach(x => {
+      if (x.skupina === null) { mimo.push(x.d); return; }
       if (!skupiny.has(x.skupina)) skupiny.set(x.skupina, []);
-      skupiny.get(x.skupina).push(x.d);
+      skupiny.get(x.skupina).push(x);
     });
-    const nazvy = [...skupiny.keys()].sort((a, b) => (b === MAT_PO_DILECH) - (a === MAT_PO_DILECH));
-    if (nazvy.length) {
-      f.append(prvek('h2', { className: 'podrobne-nadpis', textContent: 'Podrobné nastavení' }));
-      const otevrene = (ui[stav.produkt] || {}).otevrene || [];
-      nazvy.forEach(nazev => {
-        const det = prvek('details', { className: 'skupina', open: otevrene.includes(nazev) });
-        det.dataset.skupina = nazev;
-        const sum = prvek('summary');
-        sum.append(prvek('span', { className: 'skupina-nazev', textContent: nazev }), prvek('span', { className: 'skupina-zmeny' }));
-        const telo = prvek('div', { className: 'skupina-telo' });
-        skupiny.get(nazev).forEach(d => telo.append(radek(d, false)));
-        const zpet = prvek('button', { type: 'button', className: 'maly skupina-zpet', textContent: 'Vrátit výchozí hodnoty' });
-        zpet.addEventListener('click', () => {
-          const z = zaklad();
-          skupiny.get(nazev).forEach(d => { stav.params[d.klic] = z[d.klic]; });
-          synchronizuj();
-          prepocitej();
-          cenyVariant();
-        });
-        telo.append(zpet);
-        det.append(sum, telo);
-        det.addEventListener('toggle', () => {
-          ui[stav.produkt] = { otevrene: [...f.querySelectorAll('details.skupina[open]')].map(x => x.dataset.skupina) };
-          ulozUi();
-        });
-        f.append(det);
+    // pořadí: Rozměry → skupiny s hlavními parametry → Materiál (varianty, počet, po dílech) → jen podrobné skupiny
+    const nazvy = [...skupiny.keys()].filter(n => n !== MAT_PO_DILECH);
+    const hlavni = nazvy.filter(n => skupiny.get(n).some(x => x.hlavni));
+    const poradi = hlavni.sort((a, b) => (b === 'Rozměry') - (a === 'Rozměry'))
+      .concat(['#material'], skupiny.has(MAT_PO_DILECH) ? [MAT_PO_DILECH] : [], nazvy.filter(n => !hlavni.includes(n)));
+
+    poradi.forEach(nazev => {
+      if (nazev === '#material') {
+        const sec = blokSkupiny('Materiál', 'skupina-material');
+        vykresliPredvolby(sec);
+        mimo.forEach(d => sec.append(radek(d)));
+        f.append(sec);
+        return;
+      }
+      const polozky = skupiny.get(nazev).slice().sort((a, b) => b.hlavni - a.hlavni);
+      const sec = blokSkupiny(nazev);
+      sec.dataset.skupina = nazev;
+      const hlava = sec.querySelector('.skupina-hlava');
+      const zpet = prvek('button', { type: 'button', className: 'skupina-zpet', textContent: 'výchozí', title: 'Vrátit výchozí hodnoty skupiny' });
+      zpet.addEventListener('click', () => {
+        const z = zaklad();
+        polozky.forEach(x => { stav.params[x.d.klic] = z[x.d.klic]; });
+        synchronizuj();
+        prepocitej();
+        cenyVariant();
       });
-    }
+      hlava.append(prvek('span', { className: 'skupina-zmeny' }), zpet);
+      polozky.forEach(x => {
+        const r = radek(x.d);
+        if (x.d.kdyz) r.classList.add('zavisle');
+        sec.append(r);
+      });
+      f.append(sec);
+    });
     aktualizujViditelnost();
     aktualizujPredvolby();
   }
@@ -328,8 +320,8 @@ window.Truhla = window.Truhla || {};
       const r = document.querySelector(`#formular .pole[data-klic="${d.klic}"]`);
       if (r) r.hidden = d.kdyz ? !d.kdyz(stav.params) : false;
     }
-    // sekce / skupina, ve které je všechno skryté, se nezobrazí
-    document.querySelectorAll('#formular fieldset.sekce:not(.sekce-material), #formular details.skupina').forEach(fs => {
+    // skupina, ve které je všechno skryté, se nezobrazí
+    document.querySelectorAll('#formular .skupina[data-skupina]').forEach(fs => {
       fs.hidden = ![...fs.querySelectorAll('.pole')].some(r => !r.hidden);
     });
   }
@@ -342,7 +334,7 @@ window.Truhla = window.Truhla || {};
       r.classList.toggle('zmeneno', zmena);
       r.title = zmena ? `Změněno, výchozí: ${z[r.dataset.klic] === true ? 'ano' : z[r.dataset.klic] === false ? 'ne' : (M.najdi(z[r.dataset.klic]) || {}).nazev || z[r.dataset.klic]}` : '';
     });
-    document.querySelectorAll('#formular details.skupina').forEach(det => {
+    document.querySelectorAll('#formular .skupina[data-skupina]').forEach(det => {
       const n = det.querySelectorAll('.pole.zmeneno').length;
       det.querySelector('.skupina-zmeny').textContent = n ? tvarZmen(n) : '';
       det.querySelector('.skupina-zpet').hidden = !n;
@@ -381,7 +373,7 @@ window.Truhla = window.Truhla || {};
     vykresliSouhrn(v, narez, pocet);
     aktualizujPredvolby();
     aktualizujZmeny();
-    $('varovani').innerHTML = v.varovani.map(t => `<div class="upozorneni">${esc(t)}</div>`).join('')
+    $('varovani').innerHTML = v.varovani.map(vykresliVarovani).join('')
       + narez.chyby.map(t => `<div class="chyba">${esc(t)}</div>`).join('');
     $('rozmery').textContent = v.souhrn;
     // tlačítko kloubu: víko na pantech, nebo skládání (výrobek si dá vlastní popisky)
@@ -390,6 +382,32 @@ window.Truhla = window.Truhla || {};
     $('btnViko').textContent = popiskyKloubu[T.viewer.kloubOtevren() ? 1 : 0];
     T.viewer.update({ dily: v.dily, M, klic: stav.produkt });
     T.ulozeni.ulozAktualni(stav);
+  }
+
+  // ---------- varování s odkazem na pole ----------
+  // Výrobek vrací varování jako text, nebo { text, klic } – klic (nebo pole klíčů) je parametr, kterým se problém
+  // řeší. Klik na varování odroluje panel k prvnímu poli, zaměří ho a pole zabliká; další klíče jsou odkazy.
+  const nazevParametru = k => (parametry().find(d => d.klic === k) || {}).nazev;
+  function vykresliVarovani(t) {
+    const text = typeof t === 'string' ? t : t.text;
+    const vsechny = [].concat(typeof t === 'string' ? [] : t.klic || []).filter(nazevParametru);
+    // pole skrytá podmínkou (kdyz) přeskočit, pokud zbude aspoň jedno viditelné
+    const videt = vsechny.filter(k => { const r = document.querySelector(`#formular .pole[data-klic="${k}"]`); return r && !r.closest('[hidden]'); });
+    const klice = videt.length ? videt : vsechny;
+    if (!klice.length) return `<div class="upozorneni">${esc(text)}</div>`;
+    const odkazy = klice.map(k => `<button type="button" class="odkaz-pole" data-klic="${esc(k)}">${esc(nazevParametru(k))}</button>`).join(', ');
+    return `<div class="upozorneni s-odkazem" data-klic="${esc(klice[0])}" title="Ukázat v nastavení">${esc(text)} <span class="odkazy">→ ${odkazy}</span></div>`;
+  }
+
+  function ukazPole(klic) {
+    const r = document.querySelector(`#formular .pole[data-klic="${klic}"]`);
+    if (!r || r.closest('[hidden]')) { toast(`„${nazevParametru(klic)}“ je teď skryté – zapni nastavení, na kterém závisí.`); return; }
+    r.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const pole = $('p-' + klic);
+    if (pole) pole.focus({ preventScroll: true });
+    r.classList.remove('blik');
+    void r.offsetWidth;                                // restart animace při opakovaném kliku
+    r.classList.add('blik');
   }
 
   // ---------- souhrn: cena a náročnost ----------
@@ -597,6 +615,12 @@ window.Truhla = window.Truhla || {};
       b.classList.add('aktivni');
       $('tab-' + b.dataset.tab).classList.add('aktivni');
     }));
+
+    $('varovani').addEventListener('click', e => {
+      const o = e.target.closest('[data-klic]');
+      if (o) ukazPole(o.dataset.klic);
+    });
+    $('formular').addEventListener('animationend', e => e.target.classList.remove('blik'));
 
     $('btnViko').addEventListener('click', e => {
       e.target.textContent = popiskyKloubu[T.viewer.prepniViko() ? 1 : 0];

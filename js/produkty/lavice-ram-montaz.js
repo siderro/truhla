@@ -42,7 +42,7 @@ window.Truhla = window.Truhla || {};
       { skupina: 'Rozměry', klic: 'delka', nazev: 'Délka', napoveda: 'vnější rozměr rámu', typ: 'cislo', min: 500, max: 2500, krok: 10, vychozi: 1340 },
       { klic: 'hloubka', nazev: 'Hloubka', napoveda: 'vnější rozměr rámu', typ: 'cislo', min: 300, max: 700, krok: 10, vychozi: 400 },
       { klic: 'vyska', nazev: 'Výška sezení', napoveda: 'včetně sedáku', typ: 'cislo', min: 300, max: 700, krok: 5, vychozi: 480 },
-      { sekce: 'provedeni', klic: 'spoj', nazev: 'Spoj příčky se sloupkem', typ: 'volba', vychozi: 'koliky',
+      { skupina: 'Spoje', sekce: 'provedeni', klic: 'spoj', nazev: 'Spoj příčky se sloupkem', typ: 'volba', vychozi: 'koliky',
         moznosti: [['koliky', 'Kolíky Ø8 (neviditelné, klížené)'], ['cep', 'Čep a dlab (nejpevnější)'], ['vruty', 'Vruty zvenku skrz sloupek, zátky']] },
       { pokrocile: true, klic: 'nozky', nazev: 'Dolní příčka nad podlahou', skupina: 'Rám', typ: 'cislo', min: 0, max: 200, krok: 5, vychozi: 50 },
       { pokrocile: true, klic: 'lubVyska', nazev: 'Výška lubu', napoveda: 'prkno pod horní příčkou', typ: 'cislo', min: 60, max: 200, krok: 5, vychozi: 120 },
@@ -65,6 +65,7 @@ window.Truhla = window.Truhla || {};
 
     generuj(p, M) {
       const varovani = [];
+      const varuj = (klic, text) => varovani.push({ text, klic });
       const mat = (id, co) => {
         const m = M.najdi(id);
         if (m) return m;
@@ -87,23 +88,23 @@ window.Truhla = window.Truhla || {};
       const Tw = mW.tloustka, Td = mD.tloustka, Ts = mT.tloustka;
       const hLi = mLi.tloustka, bLi = sir(mLi);      // lišta na plocho: výška, šířka (ložná plocha)
       const bt = mLub.tloustka, bw = Math.min(p.lubVyska, sir(mLub));   // lub na stojato: tloušťka, výška
-      if (p.lubVyska > sir(mLub)) varovani.push(`Prkno ${mLub.nazev} je široké jen ${sir(mLub)} mm – lub počítán s touto výškou.`);
+      if (p.lubVyska > sir(mLub)) varuj(['lubVyska', 'matLub'], `Prkno ${mLub.nazev} je široké jen ${sir(mLub)} mm – lub počítán s touto výškou.`);
       const v = p.vule;
       const cep = p.spoj === 'cep' ? p.cepDelka : 0, koliky = p.spoj === 'koliky';
 
       const rozmitnout = Math.max(mS.tloustka, sir(mS)) !== s ? `; rozmítnout z ${mS.tloustka} × ${sir(mS)} na ${s} × ${s} mm` : '';
-      if (lt > s) varovani.push(`Příčka (${lt} mm) je tlustší než sloupek (${s} mm) – příčky by se v rozích potkaly a přečnívaly dovnitř; zvol sloupek aspoň tak silný jako příčku.`);
+      if (lt > s) varuj(['matSloupek', 'matPricka'], `Příčka (${lt} mm) je tlustší než sloupek (${s} mm) – příčky by se v rozích potkaly a přečnívaly dovnitř; zvol sloupek aspoň tak silný jako příčku.`);
 
       // --- Výšky ---
       const yS = H - Ts;                              // vršek sloupků a horních příček = spodní plocha sedáku
       const yL0 = p.nozky, yL1 = yL0 + lh;            // dolní příčka
       const yH0 = yS - lh;                            // horní příčka
       const hSvetla = yH0 - yL1;
-      if (hSvetla < bw + 40) varovani.push(`Mezi dolní příčkou a lubem zbývá jen ${zaokr(hSvetla - bw)} mm – zvyš výšku sedáku, zmenši nožky nebo sniž lub.`);
-      if (bt > lt) varovani.push(`Lub (${bt} mm) je tlustší než příčka (${lt} mm) – stěna by na něj narazila; zvol tenčí prkno.`);
+      if (hSvetla < bw + 40) varuj(['vyska', 'nozky', 'lubVyska'], `Mezi dolní příčkou a lubem zbývá jen ${zaokr(hSvetla - bw)} mm – zvyš výšku sedáku, zmenši nožky nebo sniž lub.`);
+      if (bt > lt) varuj('matLub', `Lub (${bt} mm) je tlustší než příčka (${lt} mm) – stěna by na něj narazila; zvol tenčí prkno.`);
       const yDno = yL1 - Td;                          // dno lícuje s horní plochou dolních příček
       const yLi = yDno - hLi;                         // spodní plocha lišty
-      if (yLi < yL0 + 8) varovani.push(`Lišta pod dnem (${hLi} mm) by sahala ${cs(yL0 + 8 - yLi)} mm pod dolní příčku – vruty by ji minuly; zvol nižší lištu, tenčí dno nebo vyšší příčku.`);
+      if (yLi < yL0 + 8) varuj(['matLista', 'matDno', 'matPricka'], `Lišta pod dnem (${hLi} mm) by sahala ${cs(yL0 + 8 - yLi)} mm pod dolní příčku – vruty by ji minuly; zvol nižší lištu, tenčí dno nebo vyšší příčku.`);
 
       // --- Sloupky ---
       const sx = [0, L - s], sz = [0, D - s];
@@ -135,7 +136,7 @@ window.Truhla = window.Truhla || {};
       const wF = L - 2 * xF - 2 * v, wB = D - 2 * zB - 2 * v;
       const vrutStena = vrut(Tw + 25, Tw + lt - 6);  // do příčky, nesmí vyjít ven
       const vrutLista = vrut(hLi + Tw + 25, hLi + Tw + lt - 6);
-      if (vrutStena < Tw + 20) varovani.push(`Příčka ${lt} mm je na vruty skrz stěnu ${Tw} mm tenká – vrut ${vrutStena} mm drží jen ${vrutStena - Tw} mm.`);
+      if (vrutStena < Tw + 20) varuj(['matPricka', 'matStena'], `Příčka ${lt} mm je na vruty skrz stěnu ${Tw} mm tenká – vrut ${vrutStena} mm drží jen ${vrutStena - Tw} mm.`);
       const vrF = rozmistiVruty(wF), vrB = rozmistiVruty(wB);
       const yHorni = yH0 + lh / 2 - yL0, yDolni = lh / 2;              // řady vrutů (od spodní hrany stěny)
       const yLista = yLi + hLi / 2 - yL0;                               // řada vrutů lišty
@@ -156,7 +157,7 @@ window.Truhla = window.Truhla || {};
       // --- Dno: mezi stěnami, spustí se shora na lišty; rohy vyříznout, jen když sloupek přečnívá za stěny ---
       const dX = lt + Tw + v, dL = L - 2 * dX, dD = D - 2 * dX;
       const roh = Math.max(0, s - lt - Tw + v);
-      if (dD <= 2 * bLi + 20) varovani.push(`Dno je úzké (${cs(dD)} mm) – lišty ${bLi} mm zabírají skoro celou šířku; zvol užší lištu.`);
+      if (dD <= 2 * bLi + 20) varuj('matLista', `Dno je úzké (${cs(dD)} mm) – lišty ${bLi} mm zabírají skoro celou šířku; zvol užší lištu.`);
       const dnoBoxy = [{ pos: [dX, yDno, dX], size: [dL, Td, dD],
         odebrat: roh ? [[dX, dX], [L - dX - roh, dX], [dX, D - dX - roh], [L - dX - roh, D - dX - roh]].map(([x, z]) => ({ pos: [x, yDno, z], size: [roh, Td, roh] })) : [] }];
       dil('Dno', mD, dL, dD, 1, dnoBoxy,
@@ -172,7 +173,7 @@ window.Truhla = window.Truhla || {};
       dily[dily.length - 1].poznamka = `masiv, vlákno po délce; klavírový pant ${zaokr(sedD)} mm po celé délce na spáru 2 mm (vruty 3 × ${vrutP} do obou dílů), nůžkový výklopník na ${uhel}°`;
       if (mT.typ === 'deska' && mT.formatS && Math.max(zad, pred) > mT.formatS - 2 * (mT.orez || 0))
         varovani.push(`Sedák je hlubší než deska ${mT.nazev} – slep ho ze dvou dílů na pero a drážku.`);
-      if (zad < lt + Tw + 20) varovani.push(`Pevná část sedáku (${zaokr(zad)} mm) sotva přesahuje zadní příčku se stěnou (${lt + Tw} mm) – dej ji aspoň ${lt + Tw + 20} mm, ať se pant má kam přišroubovat.`);
+      if (zad < lt + Tw + 20) varuj('vikoPevna', `Pevná část sedáku (${zaokr(zad)} mm) sotva přesahuje zadní příčku se stěnou (${lt + Tw} mm) – dej ji aspoň ${lt + Tw + 20} mm, ať se pant má kam přišroubovat.`);
 
       // ================= Výkresy =================
       const vykresy = [];
@@ -180,7 +181,7 @@ window.Truhla = window.Truhla || {};
       const zK = lt / 2;                              // kolíky uprostřed tloušťky příčky
       const kLo = 4 + KOL, kHi = lh - 4 - KOL, kKrok = (kHi - kLo) / 3;
       const hK = { x: [kLo, kLo + 2 * kKrok], z: [kLo + kKrok, kHi] };   // výšky od spodní plochy příčky, vystřídané
-      if (koliky && kKrok < KOL) varovani.push(`Příčka ${lh} mm je na dva kolíky nízká – zvol vyšší příčku nebo spoj vruty.`);
+      if (koliky && kKrok < KOL) varuj(['matPricka', 'spoj'], `Příčka ${lh} mm je na dva kolíky nízká – zvol vyšší příčku nebo spoj vruty.`);
       // 3D spoje (rozložený pohled): čepy a dlaby nebo kolíky a otvory
       const tcC = Math.max(8, 2 * Math.round(lt / 6));
       T.truhla.spojeRamu(dily[0].boxy, dily[1].boxy.concat(dily[2].boxy),

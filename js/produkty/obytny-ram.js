@@ -111,6 +111,7 @@ window.Truhla = window.Truhla || {};
 
     generuj(p, M) {
       const varovani = [], kovani = [];
+      const varuj = (klic, text) => varovani.push({ text, klic });
       const mat = (id, co) => {
         const m = M.najdi(id);
         if (m) return m;
@@ -152,7 +153,7 @@ window.Truhla = window.Truhla || {};
       const tl = mL.tloustka, hl = sir(mL);            // lišta u zdi na stojato: tloušťka od zdi, výška
       const nt = mN.tloustka, nh = sir(mN);            // nosná lišta na stojato: tloušťka, výška
       const sokl = p.sokl >= 20 ? p.sokl : 0;
-      if (p.sokl > 0 && !sokl) varovani.push(`Sokl ${p.sokl} mm je moc nízký – dno leží na podlaze bez soklu.`);
+      if (p.sokl > 0 && !sokl) varuj('sokl', `Sokl ${p.sokl} mm je moc nízký – dno leží na podlaze bez soklu.`);
       const yDno = sokl + t, yStrop = H - t;
 
       // --- Oddíly: [x0, x1] světlost ---
@@ -164,10 +165,10 @@ window.Truhla = window.Truhla || {};
       else if (p.usporadani === 'satna-vpravo') { prac = [t, t + Sp]; xMez = t + Sp; sat = [xMez + t, W - t]; }
       else { sat = [t, t + Ss]; xMez = t + Ss; prac = [xMez + t, W - t]; }
       if (Sp < 300) {
-        varovani.push(`Na pracovní oddíl zbývá jen ${cs(Sp)} mm – rozšiř rám nebo zuž šatní oddíl.`);
+        varuj(['sirka', 'sirkaSatny'], `Na pracovní oddíl zbývá jen ${cs(Sp)} mm – rozšiř rám nebo zuž šatní oddíl.`);
         return { dily, varovani, souhrn: `${W} × ${H} × ${D} mm – pracovní oddíl se nevejde`, vykresy: [], kovani };
       }
-      if (Sp < 600) varovani.push(`Pracovní oddíl široký ${cs(Sp)} mm je na sezení těsný – doporučeno aspoň 600 mm (kolena, lokty).`);
+      if (Sp < 600) varuj(['sirka', 'sirkaSatny'], `Pracovní oddíl široký ${cs(Sp)} mm je na sezení těsný – doporučeno aspoň 600 mm (kolena, lokty).`);
       const oddily = [prac].concat(sat ? [sat] : []);
       const ulozne = sat || prac;                       // oddíl pro věšení uvnitř a botník
 
@@ -203,12 +204,12 @@ window.Truhla = window.Truhla || {};
       const td = mD.tloustka, yD0 = yT - td;
       const Dd = p.deska === 'vramu' ? D : Math.max(D, p.hloubkaDesky);
       const [px0, px1] = prac;
-      if (p.sezeni === 'vlastni' && yT > 800 && yT < 880) varovani.push(`Deska ve výšce ${yT} mm je moc vysoko na židli a moc nízko na barovou stoličku – na židli 72–76 cm, na pultovou stoličku 90–95 cm, na barovou 100–110 cm.`);
-      if (Dd < 350) varovani.push(`Na desce hluboké ${cs(Dd)} mm se s MacBookem Air (hloubka ${MACBOOK} mm) nedá pohodlně psát – zápěstí nemají kde ležet; na práci aspoň 350–400 mm. `
+      if (p.sezeni === 'vlastni' && yT > 800 && yT < 880) varuj(['vyskaDesky', 'sezeni'], `Deska ve výšce ${yT} mm je moc vysoko na židli a moc nízko na barovou stoličku – na židli 72–76 cm, na pultovou stoličku 90–95 cm, na barovou 100–110 cm.`);
+      if (Dd < 350) varuj(p.deska === 'vramu' ? ['deska', 'hloubkaDesky'] : 'hloubkaDesky', `Na desce hluboké ${cs(Dd)} mm se s MacBookem Air (hloubka ${MACBOOK} mm) nedá pohodlně psát – zápěstí nemají kde ležet; na práci aspoň 350–400 mm. `
         + (p.deska === 'vramu'
           ? 'Deska je teď jen v hloubce rámu – v Provedení → Deska přepni na „Pevná, přesahuje rám“ nebo „Sklopná“, pod ní se objeví pole Hloubka desky.'
           : 'Zvětši ji v Provedení → Hloubka desky (pod volbou Deska).'));
-      if (p.deska !== 'vramu' && p.hloubkaDesky < D) varovani.push(`Hloubka desky ${p.hloubkaDesky} mm je menší než hloubka rámu – deska počítána v hloubce rámu ${D} mm.`);
+      if (p.deska !== 'vramu' && p.hloubkaDesky < D) varuj(['hloubkaDesky', 'hloubka'], `Hloubka desky ${p.hloubkaDesky} mm je menší než hloubka rámu – deska počítána v hloubce rámu ${D} mm.`);
       kus('Zadní nosná lišta pod deskou', mL, Sp, hl, { pos: [px0, yD0 - hl, 0], size: [Sp, hl, tl] },
         { poznamka: 'na stojato u zdi těsně pod deskou, 2 vruty skrz bok do čela' + (p.kotveni ? '; vruty do zdi – nese zadní hranu desky' : '') });
       listUZdi++;
@@ -223,8 +224,8 @@ window.Truhla = window.Truhla || {};
           { poznamka: `na hranu k vnitřní straně boku, šikmá hrana dole vpředu (viz výkres); lepit + 4 vruty 5 × 50 skrz bok` }));
         spodekDesky = Math.min(spodekDesky, yD0 - hK);
         const uvnitr = D - z0, venku = Dd - D;
-        if (venku > 1.5 * uvnitr) varovani.push(`Deska přesahuje rám o ${cs(venku)} mm, ale konzola je k boku přišroubovaná jen na ${cs(uvnitr)} mm – při opření by se vylamovala; prohlub rám nebo zmenši hloubku desky.`);
-        if (hK < 0.5 * venku) varovani.push(`Konzola vysoká ${hK} mm je na přesah ${cs(venku)} mm nízká – dej ji aspoň ${Math.ceil(venku / 2 / 10) * 10} mm.`);
+        if (venku > 1.5 * uvnitr) varuj(['hloubka', 'hloubkaDesky'], `Deska přesahuje rám o ${cs(venku)} mm, ale konzola je k boku přišroubovaná jen na ${cs(uvnitr)} mm – při opření by se vylamovala; prohlub rám nebo zmenši hloubku desky.`);
+        if (hK < 0.5 * venku) varuj('konzolaVyska', `Konzola vysoká ${hK} mm je na přesah ${cs(venku)} mm nízká – dej ji aspoň ${Math.ceil(venku / 2 / 10) * 10} mm.`);
         kus('Pracovní deska', mD, Sp, Dd, { pos: [px0, yD0, 0], size: [Sp, td, Dd] },
           { poznamka: `mezi boky, ${cs(Dd - D)} mm přes přední líc rámu; zespodu přišroubovat přes konzoly a zadní lištu (vruty 4 × 40)` });
         kov('Vrut 5 × 50', 8, 'konzoly skrz bok, lepit');
@@ -265,8 +266,8 @@ window.Truhla = window.Truhla || {};
               { poznamka: 'na pantech zespodu přes spáru, sklápí se dolů před rám; v rozloženém stavu ho drží 2 lomené vzpěry' });
             kov('Pant pro sklopnou desku (stolový, zespodu přes spáru)', Sp > 900 ? 3 : 2, 'nebo jeden klavírový pant na celou šířku');
             kov('Lomená sklopná vzpěra (sekretářová), nosnost ≥ 15 kg', 2, 'na vnitřní stranu boků a zespodu ke sklopnému dílu');
-            if (Dk > yD0 - 50) varovani.push(`Sklopný díl ${cs(Dk)} mm by po sklopení narazil do podlahy.`);
-          } else varovani.push('Sklopný díl je užší než 50 mm – deska je celá v rámu.');
+            if (Dk > yD0 - 50) varuj(['hloubkaDesky', 'hloubka'], `Sklopný díl ${cs(Dk)} mm by po sklopení narazil do podlahy.`);
+          } else varuj(['hloubkaDesky', 'deska'], 'Sklopný díl je užší než 50 mm – deska je celá v rámu.');
         } else {
           kus('Pracovní deska', mD, Sp, D, { pos: [px0, yD0, 0], size: [Sp, td, D] }, { poznamka: 'mezi boky v hloubce rámu, zespodu přišroubovat přes nosné lišty' });
         }
@@ -282,7 +283,7 @@ window.Truhla = window.Truhla || {};
           { poznamka: 'na plocho vpředu mezi boky, 2 vruty 5 × 70 skrz každý bok do čela (předvrtat) nebo kolíky' });
         kov('Vrut 5 × 70', 4, 'opěrka na nohy skrz boky');
         const sedak = yT - 300;
-        if (operkaY > sedak - 300) varovani.push(`Opěrka ve výšce ${operkaY} mm je moc blízko sedáku (asi ${sedak} mm) – kolena budou nahoře; dej ji níž.`);
+        if (operkaY > sedak - 300) varuj('operkaVyska', `Opěrka ve výšce ${operkaY} mm je moc blízko sedáku (asi ${sedak} mm) – kolena budou nahoře; dej ji níž.`);
       }
 
       // --- Elektřina ---
@@ -300,7 +301,7 @@ window.Truhla = window.Truhla || {};
         const hloubkaBoxu = 30 + 110;
         elektro.push({ pos: [cx - 130, yT - 70, 30], size: [260, 72, 110] });
         kov('Vestavný zásuvkový blok do desky 2 × 230 V + USB-A/USB-C', 1, 'výřez podle výrobce (asi 250 × 100 mm) vzadu uprostřed, kabel pod deskou k zásuvce ve zdi');
-        if (p.deska === 'sklopna' && hloubkaBoxu > D) varovani.push(`Zásuvkový blok potřebuje asi ${hloubkaBoxu} mm hloubky v pevném pásu desky, ten má ${D} mm – zvol lištu pod deskou.`);
+        if (p.deska === 'sklopna' && hloubkaBoxu > D) varuj(['elektro', 'deska'], `Zásuvkový blok potřebuje asi ${hloubkaBoxu} mm hloubky v pevném pásu desky, ten má ${D} mm – zvol lištu pod deskou.`);
       }
       let policka0 = null;
       if (policka) {
@@ -310,8 +311,8 @@ window.Truhla = window.Truhla || {};
           { poznamka: 'u zdi mezi boky, 2 vruty skrz každý bok do čela (předvrtat) nebo kolíky; do přední části drážka 12 × 8 mm na mobily nastojato' });
         elektro.push({ pos: [cx - 150, policka0 + tP, 6], size: [300, 40, 45] });
         kov(p.elektro === 'kombinace' ? 'USB nabíjecí lišta (4 × USB-C/A) na poličku' : 'Zásuvková lišta 2 × 230 V + USB-C na poličku', 1, 'na poličku u zdi, kabel za poličkou a deskou k zásuvce');
-        if (p.polickaNad < 280) varovani.push(`Polička ${p.polickaNad} mm nad deskou je nízko – otevřený displej MacBooku Air má asi 230 mm, ať se o ni neopírá.`);
-        if (ph > Dd - 220) varovani.push(`Polička hluboká ${ph} mm nechává na desce před sebou jen ${cs(Dd - ph)} mm – displej se o ni může opírat.`);
+        if (p.polickaNad < 280) varuj('polickaNad', `Polička ${p.polickaNad} mm nad deskou je nízko – otevřený displej MacBooku Air má asi 230 mm, ať se o ni neopírá.`);
+        if (ph > Dd - 220) varuj(['polickaHloubka', 'hloubkaDesky'], `Polička hluboká ${ph} mm nechává na desce před sebou jen ${cs(Dd - ph)} mm – displej se o ni může opírat.`);
       }
       naznak('Zásuvky (náznak)', ZASUVKA, elektro);
 
@@ -324,8 +325,8 @@ window.Truhla = window.Truhla || {};
           hackyBoxy.push(...hacek(0, p.vyskaVne, z, 0, -1), ...hacek(W, p.vyskaVne, z, 0, 1));
         }
         kov('Věšákový háček (kovový nebo dřevěný kolík)', 2 * n, `zvenku na bocích ve výšce ${p.vyskaVne} mm, přišroubovat zevnitř nebo vruty do boku`);
-        if (p.vyskaVne > H - 50) varovani.push(`Háčky zvenku ve výšce ${p.vyskaVne} mm jsou nad rámem.`);
-        if (D / n < 70) varovani.push(`${n} háčky na boku hlubokém ${D} mm jsou moc nahusto – kabáty se nevejdou vedle sebe.`);
+        if (p.vyskaVne > H - 50) varuj(['vyskaVne', 'vyska'], `Háčky zvenku ve výšce ${p.vyskaVne} mm jsou nad rámem.`);
+        if (D / n < 70) varuj(['pocetVne', 'hloubka'], `${n} háčky na boku hlubokém ${D} mm jsou moc nahusto – kabáty se nevejdou vedle sebe.`);
       }
 
       // --- Horní police ---
@@ -335,8 +336,8 @@ window.Truhla = window.Truhla || {};
         oddily.forEach(([x0, x1]) => kus('Horní police', mP, x1 - x0, D - 10, { pos: [x0, horni, 0], size: [x1 - x0, tP, D - 10] },
           { poznamka: 'na 4 nosičích polic Ø5 nebo vruty skrz bok' }));
         kov('Nosič polic Ø5', 4 * oddily.length, 'horní police');
-        if (horni < yT + 450) varovani.push(`Horní police ve výšce ${cs(horni)} mm je moc nízko nad deskou – zvětši mezeru pod stropem nebo zvyš rám.`);
-        if (policka0 !== null && horni < policka0 + tP + 150) varovani.push('Horní police je moc blízko nabíjecí poličky.');
+        if (horni < yT + 450) varuj(['horniOdstup', 'vyska'], `Horní police ve výšce ${cs(horni)} mm je moc nízko nad deskou – zvětši mezeru pod stropem nebo zvyš rám.`);
+        if (policka0 !== null && horni < policka0 + tP + 150) varuj(['horniOdstup', 'polickaNad'], 'Horní police je moc blízko nabíjecí poličky.');
       }
 
       // --- Věšení uvnitř: věšáková lišta s háčky nebo tyč ---
@@ -349,17 +350,17 @@ window.Truhla = window.Truhla || {};
         const n = Math.max(2, Math.floor((Su - 60) / p.roztecHacku) + 1);
         for (let i = 0; i < n; i++) hackyBoxy.push(...hacek(ux0 + 30 + (Su - 60) * i / (n - 1), yV, tl, 2, 1));
         kov('Věšákový háček (kovový nebo dřevěný kolík)', n, `na věšákovou lištu, rozteč asi ${cs((Su - 60) / (n - 1))} mm`);
-        if (horni !== null && yV + hl / 2 > horni - 20) varovani.push('Věšáková lišta zasahuje do horní police – sniž ji nebo zvětši mezeru pod stropem.');
+        if (horni !== null && yV + hl / 2 > horni - 20) varuj(['vyskaVesaku', 'horniOdstup'], 'Věšáková lišta zasahuje do horní police – sniž ji nebo zvětši mezeru pod stropem.');
       } else if (p.vesakUvnitr === 'tyc') {
         tyc = [{ pos: [ux0, yV - 12.5, D / 2 - 12.5], size: [Su, 25, 25] }];
         kov('Šatní tyč Ø25 (oválná nebo kulatá)', 1, `délka ${cs(Su - 2)} mm (zkrátit), uprostřed hloubky rámu`);
         kov('Držák šatní tyče', 2, 'na vnitřní stranu boku a mezistěny');
-        if (Su < 450) varovani.push(`Do oddílu širokého ${cs(Su)} mm se ramínko (asi 450 mm) podél zdi nevejde – rozšiř oddíl nebo zvol háčky.`);
-        if (horni !== null && yV + 60 > horni) varovani.push('Nad tyčí musí zbýt aspoň 60 mm na háček ramínka – sniž tyč nebo zvětši mezeru pod stropem.');
-        if (yV - 1000 < yDno + (p.botnik * p.roztecBotniku)) varovani.push('Kabáty na tyči budou ležet na botech – zvyš tyč nebo uber police botníku.');
+        if (Su < 450) varuj(['sirkaSatny', 'vesakUvnitr'], `Do oddílu širokého ${cs(Su)} mm se ramínko (asi 450 mm) podél zdi nevejde – rozšiř oddíl nebo zvol háčky.`);
+        if (horni !== null && yV + 60 > horni) varuj(['vyskaVesaku', 'horniOdstup'], 'Nad tyčí musí zbýt aspoň 60 mm na háček ramínka – sniž tyč nebo zvětši mezeru pod stropem.');
+        if (yV - 1000 < yDno + (p.botnik * p.roztecBotniku)) varuj(['vyskaVesaku', 'botnik'], 'Kabáty na tyči budou ležet na botech – zvyš tyč nebo uber police botníku.');
       }
-      if (!sat && p.vesakUvnitr !== 'zadne' && yV < yT + 350) varovani.push(`Věšení uvnitř ve výšce ${yV} mm je moc blízko desky – bez šatního oddílu dej lištu výš.`);
-      if (!sat && p.vesakUvnitr === 'tyc') varovani.push('Kabáty na tyči by visely přes pracovní desku – tyč dává smysl hlavně v šatním oddílu.');
+      if (!sat && p.vesakUvnitr !== 'zadne' && yV < yT + 350) varuj('vyskaVesaku', `Věšení uvnitř ve výšce ${yV} mm je moc blízko desky – bez šatního oddílu dej lištu výš.`);
+      if (!sat && p.vesakUvnitr === 'tyc') varuj(['vesakUvnitr', 'usporadani'], 'Kabáty na tyči by visely přes pracovní desku – tyč dává smysl hlavně v šatním oddílu.');
       naznak('Háčky (náznak)', KOV, hackyBoxy);
       naznak('Šatní tyč (náznak)', CHROM, tyc);
 
@@ -374,17 +375,17 @@ window.Truhla = window.Truhla || {};
         kov('Nosič polic Ø5', 4 * p.botnik, 'botník');
         const vrch = yDno + p.botnik * r;
         if (!sat) {
-          if (vrch > spodekDesky - 80) varovani.push(`Botník pod deskou sahá do ${cs(vrch)} mm a narazí do lišt nebo konzol pod deskou (od ${cs(spodekDesky)} mm) – uber police nebo zmenši rozteč.`);
-          if (operkaY !== null && vrch > operkaY - nt - 150) varovani.push('Horní police botníku je hned pod opěrkou na nohy – boty se tam špatně vkládají.');
-          if (p.sezeni === 'stolova') varovani.push('Botník pod deskou překáží nohám u obyčejné židle – dej botník do šatního oddílu nebo ho uber.');
+          if (vrch > spodekDesky - 80) varuj(['botnik', 'roztecBotniku'], `Botník pod deskou sahá do ${cs(vrch)} mm a narazí do lišt nebo konzol pod deskou (od ${cs(spodekDesky)} mm) – uber police nebo zmenši rozteč.`);
+          if (operkaY !== null && vrch > operkaY - nt - 150) varuj(['botnik', 'operkaVyska'], 'Horní police botníku je hned pod opěrkou na nohy – boty se tam špatně vkládají.');
+          if (p.sezeni === 'stolova') varuj(['usporadani', 'botnik'], 'Botník pod deskou překáží nohám u obyčejné židle – dej botník do šatního oddílu nebo ho uber.');
         }
-        if (D < 180) varovani.push(`Do hloubky ${D} mm se boty nevejdou ani podélně se zdí (pár potřebuje asi 180–200 mm).`);
+        if (D < 180) varuj('hloubka', `Do hloubky ${D} mm se boty nevejdou ani podélně se zdí (pár potřebuje asi 180–200 mm).`);
       }
 
       // --- Kotvení do zdi ---
       if (p.kotveni) kov('Vrut do zdi 6 × 80 + hmoždinka (podle zdi)', 2 * listUZdi, 'přes lišty u zdi – do zdiva hmoždinky, do sádrokartonu kotvy do dutin nebo do profilu');
-      else varovani.push(`Rám vysoký ${H} mm a hluboký jen ${D} mm se bez kotvení do zdi převrhne – stačí se opřít o desku nebo pověsit kabát na boční háček. Kotvení zapni v Podrobném nastavení → Rám.`);
-      if (H > 2500) varovani.push(`Rám vysoký ${H} mm se v předsíni špatně staví nastojato (úhlopříčka ${cs(Math.hypot(H, D))} mm) – změř výšku stropu.`);
+      else varuj('kotveni', `Rám vysoký ${H} mm a hluboký jen ${D} mm se bez kotvení do zdi převrhne – stačí se opřít o desku nebo pověsit kabát na boční háček. Kotvení zapni v Podrobném nastavení → Rám.`);
+      if (H > 2500) varuj('vyska', `Rám vysoký ${H} mm se v předsíni špatně staví nastojato (úhlopříčka ${cs(Math.hypot(H, D))} mm) – změř výšku stropu.`);
 
       const sez = p.sezeni === 'vlastni' ? 'vlastní výška' : SEZENI[p.sezeni].popis;
       const souhrn = `${W} × ${H} × ${D} mm (Š × V × H) · deska ${yT} mm nad podlahou (${sez}), hloubka ${cs(Dd)} mm · pracovní oddíl ${cs(Sp)} mm`

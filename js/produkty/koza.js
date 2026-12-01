@@ -47,13 +47,14 @@ window.Truhla = window.Truhla || {};
 
     generuj(p, M) {
       const varovani = [];
-      const mat = (id, co) => {
+      const varuj = (klic, text) => varovani.push({ text, klic });
+      const mat = (id, co, klic) => {
         const m = M.najdi(id);
         if (m) return m;
-        varovani.push(`Materiál pro ${co} nenalezen – použit „${M.vse()[0].nazev}“.`);
+        varuj(klic, `Materiál pro ${co} nenalezen – použit „${M.vse()[0].nazev}“.`);
         return M.vse()[0];
       };
-      const mN = mat(p.matNosnik, 'trámy'), mL = mat(p.matNoha, 'nohy'), mP = mat(p.matPricka, 'příčky');
+      const mN = mat(p.matNosnik, 'trámy', 'matNosnik'), mL = mat(p.matNoha, 'nohy', 'matNoha'), mP = mat(p.matPricka, 'příčky', 'matPricka');
       const sir = m => m.sirka || m.tloustka;
 
       const dily = [];
@@ -79,15 +80,15 @@ window.Truhla = window.Truhla || {};
       // sklon rámu α: vnější líc nohy dole na R/2 od osy pantu → (H + t·sin α)·tg α + d·cos α = R/2
       const dosah = al => (H + t * Math.sin(al)) * Math.tan(al) + d * Math.cos(al);
       let alfa = 0;
-      if (R / 2 <= d) varovani.push(`Rozkročení ${R} mm je menší než dva složené rámy (2 × ${d} mm) – koza by nestála; zvětši rozkročení.`);
+      if (R / 2 <= d) varuj('rozkrok', `Rozkročení ${R} mm je menší než dva složené rámy (2 × ${d} mm) – koza by nestála; zvětši rozkročení.`);
       else {
         let lo = 0, hi = Math.PI / 4;
         for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (dosah(m) < R / 2) lo = m; else hi = m; }
         alfa = (lo + hi) / 2;
       }
       const sa = Math.sin(alfa), ca = Math.cos(alfa), ta = Math.tan(alfa);
-      if (stupne(alfa) < 8) varovani.push(`Rámy jsou skloněné jen ${stupne(alfa)}° – koza se bude snadno převracet; zvětši rozkročení dole.`);
-      if (stupne(alfa) > 22) varovani.push(`Rámy jsou skloněné ${stupne(alfa)}° – nohy budou ujíždět a řetízky ponesou velkou sílu; zmenši rozkročení.`);
+      if (stupne(alfa) < 8) varuj('rozkrok', `Rámy jsou skloněné jen ${stupne(alfa)}° – koza se bude snadno převracet; zvětši rozkročení dole.`);
+      if (stupne(alfa) > 22) varuj('rozkrok', `Rámy jsou skloněné ${stupne(alfa)}° – nohy budou ujíždět a řetízky ponesou velkou sílu; zmenši rozkročení.`);
 
       // rovina rámu: u nahoru po rámu, n ven; přední rám (z > osa) a zadní (zrcadlově)
       const yA = H - tR * sa, zA = R / 2;
@@ -114,10 +115,10 @@ window.Truhla = window.Truhla || {};
       const odmA = t * ta / cb, odmB = a * tb;       // posun řezu přes tloušťku / přes šířku nohy
       const sirkaVodor = a / cb;                     // vodorovný řez nohou v rovině rámu
       const xVnejsi = uu => pn + s * uu / Hs;        // vnější hrana levé nohy (k čelu kozy) ve výšce u
-      if (2 * (pn + sirkaVodor) + 40 > L) varovani.push(`Přesah trámu ${pn} mm je na délku ${L} mm moc – nohy by se uprostřed srazily.`);
-      if (xVnejsi(-Hs) < -0.5) varovani.push(`Nohy se rozevírají víc, než je přesah trámu – dole vyčnívají ${zaokr(-xVnejsi(-Hs))} mm za konec trámu (to nevadí, jen to vezmi v úvahu).`);
-      if (hR < 80) varovani.push(`Trám ${hR} mm je nízký – noha k němu přiléhá jen na ${hR} mm; zvol trám aspoň 80 mm vysoký.`);
-      if (tR < 50 && L > 1000) varovani.push(`Trám ${tR} × ${hR} mm je na délku ${L} mm slabý – bude se prohýbat; zvol fošnu nebo hranol.`);
+      if (2 * (pn + sirkaVodor) + 40 > L) varuj(['presahNosniku', 'delka'], `Přesah trámu ${pn} mm je na délku ${L} mm moc – nohy by se uprostřed srazily.`);
+      if (xVnejsi(-Hs) < -0.5) varuj(['rozevreni', 'presahNosniku'], `Nohy se rozevírají víc, než je přesah trámu – dole vyčnívají ${zaokr(-xVnejsi(-Hs))} mm za konec trámu (to nevadí, jen to vezmi v úvahu).`);
+      if (hR < 80) varuj('matNosnik', `Trám ${hR} mm je nízký – noha k němu přiléhá jen na ${hR} mm; zvol trám aspoň 80 mm vysoký.`);
+      if (tR < 50 && L > 1000) varuj('matNosnik', `Trám ${tR} × ${hR} mm je na délku ${L} mm slabý – bude se prohýbat; zvol fošnu nebo hranol.`);
       const vrut = Math.floor((t + tR - 8) / 10) * 10;
       const pozNoha = `zvenku na trám (horní konec v rovině s vnější horní hranou trámu), lepit (D3) + 2 vruty ${vrut <= 100 ? 6 : 8} × ${vrut} z vnější strany, předvrtat; oba konce vodorovně – pokos ${stupne(beta)}°, úkos ${stupne(alfa)}°`;
       ramy.forEach(r => [false, true].forEach(prava => {
@@ -137,9 +138,9 @@ window.Truhla = window.Truhla || {};
       const cep = Math.max(15, Math.min(30, Math.round(a * 0.5)));
       const tc = Math.max(6, Math.round(pt / 3));    // jednoduchý čep = třetina tloušťky
       const Wp = svetlost(uP) + 2 * cep;             // po spodní (delší) hraně
-      if (p.vyskaPricky + ph > H / 2) varovani.push(`Dolní příčka ve výšce ${p.vyskaPricky} mm je nad polovinou výšky – rám bude měkký; dej ji níž.`);
-      if (pt > t) varovani.push(`Příčka (${pt} mm) je tlustší než noha (${t} mm) – bude přečnívat přes líc nohou.`);
-      if (cep > a - 15) varovani.push(`Čep příčky ${cep} mm je na nohu širokou ${a} mm moc dlouhý – za dlabem zbude jen ${a - cep} mm.`);
+      if (p.vyskaPricky + ph > H / 2) varuj('vyskaPricky', `Dolní příčka ve výšce ${p.vyskaPricky} mm je nad polovinou výšky – rám bude měkký; dej ji níž.`);
+      if (pt > t) varuj(['matPricka', 'matNoha'], `Příčka (${pt} mm) je tlustší než noha (${t} mm) – bude přečnívat přes líc nohou.`);
+      if (cep > a - 15) varuj('matNoha', `Čep příčky ${cep} mm je na nohu širokou ${a} mm moc dlouhý – za dlabem zbude jen ${a - cep} mm.`);
       ramy.forEach(r => {
         const uc = uP + ph / 2;
         const box = sikmy(r.bod(L / 2, uc, nm), [svetlost(uc) + 2 * a, ph, pt], [-r.zn * alfa, 0, 0]);

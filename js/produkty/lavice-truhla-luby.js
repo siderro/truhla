@@ -139,6 +139,7 @@ window.Truhla = window.Truhla || {};
 
     generuj(p, M) {
       const varovani = [];
+      const varuj = (klic, text) => varovani.push({ text, klic });
       const mat = (id, co) => {
         const m = M.najdi(id);
         if (m) return m;
@@ -157,15 +158,15 @@ window.Truhla = window.Truhla || {};
       const Hk = p.vyska - Tv - hS, y0 = hS;
       const Li = L - 2 * Tb;
 
-      if (Hk < 80) varovani.push(`Stěny korpusu vychází jen ${zaokr(Hk)} mm vysoké – zvyš výšku sedáku nebo sniž sokl.`);
-      if (Li <= 0 || D - Tc - oz - Tz <= 0) varovani.push('Délka nebo hloubka je na tloušťky stěn příliš malá.');
+      if (Hk < 80) varuj(['vyska', 'soklVyska'], `Stěny korpusu vychází jen ${zaokr(Hk)} mm vysoké – zvyš výšku sedáku nebo sniž sokl.`);
+      if (Li <= 0 || D - Tc - oz - Tz <= 0) varuj(['delka', 'hloubka'], 'Délka nebo hloubka je na tloušťky stěn příliš malá.');
 
       // drážka musí ve stěně nechat aspoň 4 mm, jinak ji prořízne
       const Tmin = Math.min(Tc, Tb);
       const hd = Math.max(1, Math.min(p.drazkaHloubka, Tmin - 4));
-      if (Tmin < 6) varovani.push(`Čelo/bok ${Tmin} mm je na drážku příliš tenký – zvol stěny aspoň 12 mm.`);
-      else if (hd < p.drazkaHloubka) varovani.push(`Drážka ${p.drazkaHloubka} mm by v ${Tmin} mm stěně zbyla příliš tenká – zmenšena na ${hd} mm.`);
-      else if (hd > Tmin / 2) varovani.push(`Drážka ${hd} mm je hlubší než polovina tloušťky čela/boku – stěna zeslábne.`);
+      if (Tmin < 6) varuj(['matCelo', 'matBok'], `Čelo/bok ${Tmin} mm je na drážku příliš tenký – zvol stěny aspoň 12 mm.`);
+      else if (hd < p.drazkaHloubka) varuj(['drazkaHloubka', 'matCelo', 'matBok'], `Drážka ${p.drazkaHloubka} mm by v ${Tmin} mm stěně zbyla příliš tenká – zmenšena na ${hd} mm.`);
+      else if (hd > Tmin / 2) varuj(['drazkaHloubka', 'matCelo', 'matBok'], `Drážka ${hd} mm je hlubší než polovina tloušťky čela/boku – stěna zeslábne.`);
       // dno a záda kratší o vůli na dně drážky (aby šly zasunout a měly kam pracovat)
       const vH = Math.min(Math.max(1, vule), hd / 2), zap = hd - vH;
 
@@ -187,7 +188,7 @@ window.Truhla = window.Truhla || {};
       const naPrurez = () => {
         if (!rezivo || hL <= 0 || !prurez(hL, dL).chyba) return;
         const [mh, md2] = hL >= dL ? [ml.sirka, ml.tloustka] : [ml.tloustka, ml.sirka];
-        varovani.push(`Lub ${zaokr(hL)} × ${zaokr(dL)} mm se nevejde do průřezu ${ml.nazev} (${ml.tloustka} × ${ml.sirka}) – zmenšen na ${zaokr(Math.min(hL, mh))} × ${zaokr(Math.min(dL, md2))} mm; pro větší lub zvol silnější řezivo.`);
+        varuj(['matLub', 'lubVyska', 'lubHloubka'], `Lub ${zaokr(hL)} × ${zaokr(dL)} mm se nevejde do průřezu ${ml.nazev} (${ml.tloustka} × ${ml.sirka}) – zmenšen na ${zaokr(Math.min(hL, mh))} × ${zaokr(Math.min(dL, md2))} mm; pro větší lub zvol silnější řezivo.`);
         hL = Math.min(hL, mh); dL = Math.min(dL, md2);
       };
 
@@ -202,12 +203,12 @@ window.Truhla = window.Truhla || {};
       } else {
         dnoOd = p.dnoOdspodu;
         if (dnoOd > dnoMax) {
-          varovani.push(`Dno sníženo na ${zaokr(dnoMax)} mm od spodní hrany, aby nad ním zbylo aspoň 50 mm (stěny ${zaokr(Hk)} mm).`);
+          varuj(['dnoOdspodu', 'vyska'], `Dno sníženo na ${zaokr(dnoMax)} mm od spodní hrany, aby nad ním zbylo aspoň 50 mm (stěny ${zaokr(Hk)} mm).`);
           dnoOd = dnoMax;
         }
       }
-      if (dnoOd > 0 && dnoOd < 6) varovani.push(`Pod drážkou pro dno zbývá jen ${zaokr(dnoOd)} mm – tenký ret se ulomí; dej dno na 0 (polodrážka) nebo aspoň 6 mm.`);
-      if (oz === 0) varovani.push('Záda jsou zarovnaná se zadní hranou boků – drážka bude polodrážka (falc), zezadu viditelná.');
+      if (dnoOd > 0 && dnoOd < 6) varuj(pod ? 'lubVyska' : 'dnoOdspodu', `Pod drážkou pro dno zbývá jen ${zaokr(dnoOd)} mm – tenký ret se ulomí; dej dno na 0 (polodrážka) nebo aspoň 6 mm.`);
+      if (oz === 0) varuj('zadaOdsazeni', 'Záda jsou zarovnaná se zadní hranou boků – drážka bude polodrážka (falc), zezadu viditelná.');
       const yD = y0 + dnoOd;
       const Hz = Hk - dnoOd - Td;
       const maDno = Hk >= Td, maZada = Hz > 0;
@@ -216,7 +217,7 @@ window.Truhla = window.Truhla || {};
         hL = Math.min(p.lubVyska, hLmax);
         naPrurez();
       }
-      if (!maDno) varovani.push('Stěny jsou nižší než tloušťka dna – dno, záda ani luby nejdou udělat.');
+      if (!maDno) varuj(['vyska', 'matDno', 'soklVyska'], 'Stěny jsou nižší než tloušťka dna – dno, záda ani luby nejdou udělat.');
 
       const dily = [];
       const dil = (nazev, m, delka, sirka, pocet, boxy, extra) => dily.push(Object.assign({
@@ -228,7 +229,7 @@ window.Truhla = window.Truhla || {};
       if (n % 2 === 0) n += Hk / n > p.cepSirka ? 1 : -1;
       if (n < 3) {
         n = 3;
-        varovani.push(`Šířka čepu upravena na ${zaokr(Hk / 3)} mm, aby na rohu vyšly aspoň 3 dílky (jinak by byl spoj jen na tupo).`);
+        varuj(['cepSirka', 'vyska'], `Šířka čepu upravena na ${zaokr(Hk / 3)} mm, aby na rohu vyšly aspoň 3 dílky (jinak by byl spoj jen na tupo).`);
       }
       const b = deleni(Hk, n);
 
@@ -254,9 +255,9 @@ window.Truhla = window.Truhla || {};
       const zZadni = pod ? oz : oz + Tz;
       let yLp = 0, yLz = 0, kde = '', lub = null;
       if (!maLuby) {
-        varovani.push(`${pod ? 'Pod dnem' : 'Nad dnem'} není místo na lub – luby vynechány, zadní hranu dna podepři lištou přišroubovanou k bokům.`);
+        varuj(pod ? ['lubUmisteni', 'vyska'] : ['dnoOdspodu', 'lubUmisteni', 'vyska'], `${pod ? 'Pod dnem' : 'Nad dnem'} není místo na lub – luby vynechány, zadní hranu dna podepři lištou přišroubovanou k bokům.`);
       } else {
-        if (p.lubVyska > hLmax) varovani.push(`Lub ${p.lubVyska} mm se nevejde ${pod ? `pod dno (nad dnem musí zbýt aspoň 50 mm, stěny ${zaokr(Hk)} mm)` : `do vnitřní výšky ${zaokr(Hz)} mm`} – zmenšen na ${zaokr(hLmax)} mm.`);
+        if (p.lubVyska > hLmax) varuj('lubVyska', `Lub ${p.lubVyska} mm se nevejde ${pod ? `pod dno (nad dnem musí zbýt aspoň 50 mm, stěny ${zaokr(Hk)} mm)` : `do vnitřní výšky ${zaokr(Hz)} mm`} – zmenšen na ${zaokr(hLmax)} mm.`);
         if (pod) {
           yLp = yLz = y0;   // dno leží přímo na lubech (dnoOd = hL)
           kde = 'pod dnem, spodní hranou v rovině boků (dno na ně shora přišroubovat)';
@@ -264,7 +265,7 @@ window.Truhla = window.Truhla || {};
           // zadní lub vždy na dně – nese zadní hranu dna, která nemá drážku
           yLz = yD + Td;
           const nad = Math.min(p.lubNadDnem, Hz - hL);
-          if (nad < p.lubNadDnem) varovani.push(`Přední lub posunut na ${zaokr(nad)} mm nad dnem, aby nepřečníval horní hranu.`);
+          if (nad < p.lubNadDnem) varuj('lubNadDnem', `Přední lub posunut na ${zaokr(nad)} mm nad dnem, aby nepřečníval horní hranu.`);
           yLp = yD + Td + nad;
           kde = nad > 0 ? `přední ${zaokr(nad)} mm nad dnem, zadní na dně` : 'na dně';
         }
@@ -272,9 +273,9 @@ window.Truhla = window.Truhla || {};
         const mezera = zC - zZadni;
         if (2 * dL > mezera && Math.abs(yLp - yLz) < hL) {
           if (rezivo) {
-            varovani.push(`Luby ${zaokr(dL)} mm se mezi čelo a záda nevejdou – zúženy na ${zaokr(Math.floor(mezera / 2))} mm.`);
+            varuj(['lubHloubka', 'hloubka'], `Luby ${zaokr(dL)} mm se mezi čelo a záda nevejdou – zúženy na ${zaokr(Math.floor(mezera / 2))} mm.`);
             dL = Math.floor(mezera / 2);
-          } else varovani.push('Přední a zadní lub se mezi čelem a zády překrývají – zvětši hloubku.');
+          } else varuj('hloubka', 'Přední a zadní lub se mezi čelem a zády překrývají – zvětši hloubku.');
         }
         const pr = prurez(hL, dL);   // u řeziva je v kusovníku celý průřez řeziva
         lub = ['Lub přední + zadní', ml, Li, pr.sirka, 2, [
@@ -339,9 +340,9 @@ window.Truhla = window.Truhla || {};
           dil(`Nosná lišta na soklu (${co.join(' + ')})`, ml, del, pr.sirka, boxy.length, boxy,
             { poznamka: `${zaokr(hLi)} × ${zaokr(w)} mm${pr.pozn}; leží na soklu, přišroubovat k ${k}, dno na ni přišroubovat` });
         }
-        if (nejde.length) varovani.push(`Nosné lišty ${[...new Set(nejde)].join(', ')} mm nejdou vyrobit z ${ml.nazev} (materiál lubů) – zvol silnější řezivo nebo zmenši odsazení soklu.`);
-        if (tenka) varovani.push(`Mezera ${zaokr(hLi)} mm mezi soklem a dnem je na nosnou lištu moc malá – dej dno na 0 mm nebo aspoň 6 mm od spodní hrany.`);
-        else if (nic.length) varovani.push(`Sokl (${nic.join(', ')}) nic nenese – neleží pod stěnou ani pod dnem; uprav odsazení soklu nebo zad.`);
+        if (nejde.length) varuj(['matLub', 'soklOdsazeni'], `Nosné lišty ${[...new Set(nejde)].join(', ')} mm nejdou vyrobit z ${ml.nazev} (materiál lubů) – zvol silnější řezivo nebo zmenši odsazení soklu.`);
+        if (tenka) varuj('dnoOdspodu', `Mezera ${zaokr(hLi)} mm mezi soklem a dnem je na nosnou lištu moc malá – dej dno na 0 mm nebo aspoň 6 mm od spodní hrany.`);
+        else if (nic.length) varuj(['soklOdsazeni', 'zadaOdsazeni'], `Sokl (${nic.join(', ')}) nic nenese – neleží pod stěnou ani pod dnem; uprav odsazení soklu nebo zad.`);
       }
 
       // desková díla z řeziva: kolik lamel sklížit

@@ -163,7 +163,7 @@ window.Truhla = window.Truhla || {};
     const Ts = ms.tloustka, hS = p.soklVyska;
     const oMax = Math.max(0, Math.floor((Math.min(L, D) - 2 * Ts - 50) / 2));
     const o = Math.max(0, Math.min(p.soklOdsazeni, oMax));
-    if (o < p.soklOdsazeni) v.push(`Odsazení soklu zmenšeno na ${o} mm, aby boční díly soklu vyšly aspoň 50 mm dlouhé.`);
+    if (o < p.soklOdsazeni) v.push({ klic: ['soklOdsazeni', 'hloubka'], text: `Odsazení soklu zmenšeno na ${o} mm, aby boční díly soklu vyšly aspoň 50 mm dlouhé.` });
 
     const znam = opts.Tc != null && opts.Tb != null;
     const Tc = opts.Tc || 0, Tb = opts.Tb || 0, dO = Math.max(0, opts.dnoOdspodu || 0);
@@ -189,9 +189,9 @@ window.Truhla = window.Truhla || {};
         : dnoNaSoklu ? `korpus stojí stěnami na soklu, ${sroubDna('soklu')}`
         : 'korpus stojí stěnami na soklu, spojit kovovými úhelníky zevnitř';
       if (!lisSoklu && !dnoNaSoklu) v.push('Sokl leží jen pod stěnami a s dnem nemá společnou plochu – připevni ho ke stěnám zevnitř kovovými úhelníky.');
-      if (Tmin - o < 8) v.push(`Stěny stojí na soklu jen ${zaokr(Tmin - o)} mm – zmenši odsazení soklu.`);
+      if (Tmin - o < 8) v.push({ klic: 'soklOdsazeni', text: `Stěny stojí na soklu jen ${zaokr(Tmin - o)} mm – zmenši odsazení soklu.` });
     } else if (znam) {
-      v.push(`Odsazení soklu ${o} mm leží mezi tloušťkami stěn (${Tmin} a ${Tmax} mm) – sokl by nesl jen část stěn. Nastav odsazení pod ${Tmin} mm (sokl nese stěny), nebo aspoň ${Tmax} mm (sokl nese dno).`);
+      v.push({ klic: 'soklOdsazeni', text: `Odsazení soklu ${o} mm leží mezi tloušťkami stěn (${Tmin} a ${Tmax} mm) – sokl by nesl jen část stěn. Nastav odsazení pod ${Tmin} mm (sokl nese stěny), nebo aspoň ${Tmax} mm (sokl nese dno).` });
       spoj = 'spojit s korpusem kovovými úhelníky';
     }
     const rohy = 'rohy na tupo: boční díly mezi předním a zadním, lepit + 2 kolíky';
@@ -232,7 +232,7 @@ window.Truhla = window.Truhla || {};
     const pred = vS - pz - zad - SPARA_VIKA;
     const zPant = To + zad + SPARA_VIKA;
     const otvor = D - Tc - zPant;
-    if (zad < p.vikoPevna) varovani.push(`Pevná část víka zkrácena na ${zaokr(zad)} mm – sklopná část otevře ${zaokr(otvor)} mm hloubky úložného prostoru.`);
+    if (zad < p.vikoPevna) varovani.push({ klic: ['vikoPevna', 'hloubka'], text: `Pevná část víka zkrácena na ${zaokr(zad)} mm – sklopná část otevře ${zaokr(otvor)} mm hloubky úložného prostoru.` });
     const uhel = zPant >= pred ? 100 : Math.min(100, Math.floor(Math.acos(-zPant / pred) * 180 / Math.PI));
     // zadní přesah prodlouží pevnou část dozadu, pant zůstává na místě
     dil('Víko – zadní pevná část', mv, vD, zad + pz, 1, [
@@ -326,6 +326,7 @@ window.Truhla = window.Truhla || {};
 
     generuj(p, M) {
       const varovani = [];
+      const varuj = (klic, text) => varovani.push({ text, klic });
       const mat = (id, co) => {
         const m = M.najdi(id);
         if (m) return m;
@@ -346,8 +347,8 @@ window.Truhla = window.Truhla || {};
       const y0 = hS;                          // spodek korpusu
       const Li = L - 2 * Tb, Di = D - 2 * Tc; // vnitřní rozměry (boky na koncích délky, čela na koncích hloubky)
 
-      if (Hk < 80) varovani.push(`Stěny korpusu vychází jen ${zaokr(Hk)} mm vysoké – zvyš výšku sedáku nebo sniž sokl.`);
-      if (Li <= 0 || Di <= 0) varovani.push('Délka nebo hloubka je menší než dvojnásobek tloušťky stěny.');
+      if (Hk < 80) varuj(['vyska', 'soklVyska'], `Stěny korpusu vychází jen ${zaokr(Hk)} mm vysoké – zvyš výšku sedáku nebo sniž sokl.`);
+      if (Li <= 0 || Di <= 0) varuj(['delka', 'hloubka'], 'Délka nebo hloubka je menší než dvojnásobek tloušťky stěny.');
       if (Tc !== Tb) varovani.push(`Čela (${Tc} mm) a boky (${Tb} mm) mají různou tloušťku – hloubka ozubů se řídí tloušťkou protikusu.`);
 
       const dily = [];
@@ -360,7 +361,7 @@ window.Truhla = window.Truhla || {};
       if (n % 2 === 0) n += Hk / n > p.cepSirka ? 1 : -1;
       n = Math.max(3, n);
       const b = deleni(Hk, n), hc = b[1];
-      if (hc < p.cepSirka * 0.7) varovani.push(`Na rohu musí být aspoň 3 dílky – čepy vychází jen ${zaokr(hc)} mm široké.`);
+      if (hc < p.cepSirka * 0.7) varuj(['cepSirka', 'vyska'], `Na rohu musí být aspoň 3 dílky – čepy vychází jen ${zaokr(hc)} mm široké.`);
 
       const celoBoxy = [], bokBoxy = [];
       for (const z of [0, D - Tc]) {
@@ -387,9 +388,9 @@ window.Truhla = window.Truhla || {};
       // Masivní dno (vlákno po délce) pracuje do hloubky: vzadu lepené do čela, vpředu vůle za ramenem,
       // čepy do předního čela a do boků volně, dlaby v bocích dopředu prodloužené.
       const dO = Math.max(0, Math.min(p.dnoOdspodu, Hk - Td));
-      if (dO < p.dnoOdspodu) varovani.push(`Dno posunuto na ${zaokr(dO)} mm od spodní hrany, aby nebylo nad horní hranou stěn.`);
-      if (Td > Hk) varovani.push('Dno je silnější než výška stěn.');
-      if (dO > 0 && dO < 15) varovani.push(`Pod dlaby pro dno zůstane jen ${zaokr(dO)} mm dřeva – při zatížení se vylomí. Dej dno aspoň 15 mm od spodní hrany, nebo 0 (otevřené zářezy).`);
+      if (dO < p.dnoOdspodu) varuj('dnoOdspodu', `Dno posunuto na ${zaokr(dO)} mm od spodní hrany, aby nebylo nad horní hranou stěn.`);
+      if (Td > Hk) varuj(['matDno', 'vyska'], 'Dno je silnější než výška stěn.');
+      if (dO > 0 && dO < 15) varuj('dnoOdspodu', `Pod dlaby pro dno zůstane jen ${zaokr(dO)} mm dřeva – při zatížení se vylomí. Dej dno aspoň 15 mm od spodní hrany, nebo 0 (otevřené zářezy).`);
       const yD = y0 + dO;
       const vule = masiv(md) && Di > 0 ? Math.ceil(Di * 0.01) : 0;
       const cx = rozmisti(Li, p.cepSirka), cz = rozmisti(Di - vule, p.cepSirka);

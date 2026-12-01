@@ -88,18 +88,23 @@ window.Truhla = window.Truhla || {};
 
     generuj(p, M) {
       const varovani = [];
-      const mat = (id, co) => {
+      const varuj = (klic, text) => varovani.push({ text, klic });
+      const mat = (id, co, klic) => {
         const m = M.najdi(id);
         if (m) return m;
-        varovani.push(`Materiál pro ${co} nenalezen – použit „${M.vse()[0].nazev}“.`);
+        varuj(klic, `Materiál pro ${co} nenalezen – použit „${M.vse()[0].nazev}“.`);
         return M.vse()[0];
       };
-      const mS = mat(p.matSloupek, 'sloupky'), mP = mat(p.matPozednice, 'pozednice');
-      const mK = mat(p.matKrokev, 'krokve'), mO = mat(p.matObklad, 'obklad');
-      const mL = mat(p.matLat || 'demos-262642', 'latě'), mC = mat(p.matCelo || p.matObklad, 'čelní prkna');
-      const mR = p.podlaha ? mat(p.matRam, 'podlahový rám') : null;
-      const mF = p.podlaha ? mat(p.matPodlaha, 'podlahu') : null;
-      const mA = p.pasky ? mat(p.matPaska, 'pásky') : null;
+      // klíč materiálu podle názvu dílu (pro varování „zvol delší materiál“)
+      const matKlic = nazev => ([[/^Rám/, 'matRam'], [/^Podlaha/, 'matPodlaha'], [/^Sloupek/, 'matSloupek'], [/^Pozednice|^Boční příčle/, 'matPozednice'],
+        [/^Krokev/, 'matKrokev'], [/^Střešní lať/, 'matLat'], [/^Čelní|^Závětrné/, 'matCelo'], [/^Obklad/, 'matObklad'], [/^Pásek/, 'matPaska']]
+        .find(([re]) => re.test(nazev)) || [])[1];
+      const mS = mat(p.matSloupek, 'sloupky', 'matSloupek'), mP = mat(p.matPozednice, 'pozednice', 'matPozednice');
+      const mK = mat(p.matKrokev, 'krokve', 'matKrokev'), mO = mat(p.matObklad, 'obklad', 'matObklad');
+      const mL = mat(p.matLat || 'demos-262642', 'latě', 'matLat'), mC = mat(p.matCelo || p.matObklad, 'čelní prkna', 'matCelo');
+      const mR = p.podlaha ? mat(p.matRam, 'podlahový rám', 'matRam') : null;
+      const mF = p.podlaha ? mat(p.matPodlaha, 'podlahu', 'matPodlaha') : null;
+      const mA = p.pasky ? mat(p.matPaska, 'pásky', 'matPaska') : null;
       // průřez řeziva: tloustka × sirka; u desky z knihovny se šířka nahradí tloušťkou
       const sir = m => m.sirka || m.tloustka;
       const maxDelka = m => m.typ === 'rezivo' ? m.delka - M.nastaveni().pridavekDelka : Infinity;
@@ -144,7 +149,7 @@ window.Truhla = window.Truhla || {};
         if (!kusy) {
           const n = Math.ceil(celkem / max);
           kusy = Array(n).fill(celkem / n);
-          varovani.push(`${nazev}: ${zaokr(celkem)} mm je delší než obchodní délka řeziva a spoj nejde dát na ${kde} – zvol delší materiál (teď spoj mimo podporu).`);
+          varuj(matKlic(nazev), `${nazev}: ${zaokr(celkem)} mm je delší než obchodní délka řeziva a spoj nejde dát na ${kde} – zvol delší materiál (teď spoj mimo podporu).`);
         } else if (kusy.length > 1) napojene.set(nazev, kde);
         let x = x0;
         kusy.forEach(l => { kus(nazev, m, l, box(x, l), extra); x += l; });
@@ -157,7 +162,7 @@ window.Truhla = window.Truhla || {};
         const fb = sir(mF), ft = mF.tloustka, mez = p.mezeraPodlaha;
         patka = rh;
         yF = rh + ft;
-        if (rw < sz) varovani.push(`Podélný trám rámu (${rw} mm) je užší než sloupek (${sz} mm) – sloupek by přečníval o ${zaokr(sz - rw)} mm; zvol trám aspoň tak široký jako sloupek.`);
+        if (rw < sz) varuj('matRam', `Podélný trám rámu (${rw} mm) je užší než sloupek (${sz} mm) – sloupek by přečníval o ${zaokr(sz - rw)} mm; zvol trám aspoň tak široký jako sloupek.`);
         for (const z of [0, D - rw]) {
           podelny('Rám – podélný trám', mR, 0, L, (x, l) => ({ pos: [x, 0, z], size: [l, rh, rw] }),
             { poznamka: 'přední + zadní, na tom stojí sloupky (dlaby pro čepy sloupků)' }, osySloupku, 'sloupek');
@@ -181,11 +186,11 @@ window.Truhla = window.Truhla || {};
       const hPp = Hp - ph - patka, hPz = Hz - ph - patka;
       const pridCep = cep + (mR ? cep : 0);
       const zCR = mR ? Math.min(mR.tloustka, sz) : 0;            // šířka dolního čepu (do podélného trámu rámu)
-      if (sz > pw) varovani.push(`Sloupek (${sz} mm) je hlubší než pozednice (${pw} mm) – přečnívá pod ní dovnitř o ${zaokr(sz - pw)} mm a čep jde jen na šířku pozednice; zvol pozednici aspoň tak širokou jako sloupek.`);
+      if (sz > pw) varuj('matPozednice', `Sloupek (${sz} mm) je hlubší než pozednice (${pw} mm) – přečnívá pod ní dovnitř o ${zaokr(sz - pw)} mm a čep jde jen na šířku pozednice; zvol pozednici aspoň tak širokou jako sloupek.`);
       const hMin = Math.min(hPp, hPz);
-      if (hMin < 600) varovani.push(`${hPp < hPz ? 'Přední' : 'Zadní'} sloupky vychází jen ${zaokr(hMin)} mm – zvyš výšku ${hPp < hPz ? 'vpředu' : 'vzadu'}.`);
+      if (hMin < 600) varuj(hPp < hPz ? 'vyskaPredni' : 'vyskaZadni', `${hPp < hPz ? 'Přední' : 'Zadní'} sloupky vychází jen ${zaokr(hMin)} mm – zvyš výšku ${hPp < hPz ? 'vpředu' : 'vzadu'}.`);
       const svetlaVpredu = Hp - ph - yF;
-      if (svetlaVpredu < 1100) varovani.push(`Vpředu je pod pozednicí jen ${zaokr(svetlaVpredu)} mm – dříví se tam bude skládat špatně.`);
+      if (svetlaVpredu < 1100) varuj('vyskaPredni', `Vpředu je pod pozednicí jen ${zaokr(svetlaVpredu)} mm – dříví se tam bude skládat špatně.`);
       const poznS = `včetně čepů ${cep} mm (nahoře do pozednice${mR ? ', dole do rámu' : ''})${mR ? '' : ', patu kotvit do patky'}`;
       sloupkyX.forEach(x => {
         kus('Sloupek přední', mS, hPp + pridCep, { pos: [x, patka, D - sz], size: [sx, hPp, sz] }, { poznamka: poznS });
@@ -196,8 +201,8 @@ window.Truhla = window.Truhla || {};
       const pb = p.presahBoky;
       const kraj = pb >= kb + Math.max(50, ot);     // samostatná krajní krokev na přesahu (pozednice se prodlouží)
       const pp = kraj ? pb : 0;                     // přesah pozednic přes krajní sloupky
-      if (pb > 0 && !kraj) varovani.push(`Přesah na bocích ${pb} mm je menší než ${kb + Math.max(50, ot)} mm – nedává se krajní krokev, přesah tvoří latě vyložené za krokev nad stěnou.`);
-      if (pp > 400) varovani.push(`Pozednice přečnívá přes krajní sloupek o ${pp} mm – zvaž menší přesah na bocích nebo silnější pozednici.`);
+      if (pb > 0 && !kraj) varuj('presahBoky', `Přesah na bocích ${pb} mm je menší než ${kb + Math.max(50, ot)} mm – nedává se krajní krokev, přesah tvoří latě vyložené za krokev nad stěnou.`);
+      if (pp > 400) varuj(['presahBoky', 'matPozednice'], `Pozednice přečnívá přes krajní sloupek o ${pp} mm – zvaž menší přesah na bocích nebo silnější pozednici.`);
       const krokveX = [];
       const rozmisti = (a, b) => {
         const n = Math.max(1, Math.ceil((b - a) / p.roztecKrokvi));
@@ -221,7 +226,7 @@ window.Truhla = window.Truhla || {};
       const yR1 = H1 - ph, yR0 = yR1 - ph;          // příčle: horní hrana = vršek nižšího sloupku
       const svetlostD = D - 2 * sz;
       const wR = Math.min(pw, sx);
-      if (pw > sx) varovani.push(`Pozednice/příčle (${pw} mm) je širší než sloupek (${sx} mm) – příčle bude přečnívat.`);
+      if (pw > sx) varuj(['matPozednice', 'matSloupek'], `Pozednice/příčle (${pw} mm) je širší než sloupek (${sx} mm) – příčle bude přečnívat.`);
       sloupkyX.forEach((x, i) => {
         // krajní příčle lícují s vnějškem sloupku (na ně se přibíjí obklad boku), vnitřní na střed
         const xr = i === 0 ? x : i === nP ? x + sx - pw : x + (sx - pw) / 2;
@@ -239,7 +244,7 @@ window.Truhla = window.Truhla || {};
         let aw = sir(mA);
         at = mA.tloustka;
         if (aw > Math.min(sx, sz) && at < aw) [at, aw] = [aw, at];
-        if (aw > Math.min(sx, sz)) varovani.push(`Pásek (${aw} mm) je širší než sloupek (${Math.min(sx, sz)} mm) – bude přečnívat přes líc.`);
+        if (aw > Math.min(sx, sz)) varuj(['matPaska', 'matSloupek'], `Pásek (${aw} mm) je širší než sloupek (${Math.min(sx, sz)} mm) – bude přečnívat přes líc.`);
         const svetlostPole = (L - sx) / nP - sx;
         const rameno = (svetlost, yHorni, co) => {
           const a = Math.floor(Math.min(p.paskaRameno, (svetlost - at * S45 - 20) / 2, (yHorni - yF - 20) / 2));
@@ -272,8 +277,8 @@ window.Truhla = window.Truhla || {};
             pasek('Pásek boční', a, [xc, yR0 - a / 2, D - sz - a / 2], [Math.PI / 4, 0, 0], l => [aw, at, l], [[0, 0, 1, D - sz], [0, 1, 0, yR0]]);
           });
         }
-        if (zkracene.length) varovani.push(`Rameno pásku zkráceno, aby se pásky v poli nesrazily a nesahaly k podlaze: ${zkracene.join(', ')}.`);
-        if (vynechane) varovani.push('Některé pásky se do pole nevejdou (rameno pod 100 mm) – vynechány.');
+        if (zkracene.length) varuj(['paskaRameno', 'rozponMax'], `Rameno pásku zkráceno, aby se pásky v poli nesrazily a nesahaly k podlaze: ${zkracene.join(', ')}.`);
+        if (vynechane) varuj(['rozponMax', 'paskaRameno'], 'Některé pásky se do pole nevejdou (rameno pod 100 mm) – vynechány.');
       }
 
       // --- Krokve: spodní hrana prochází horním rohem pozednic na straně do kopce, osedlání nejvýš třetina krokve ---
@@ -291,20 +296,20 @@ window.Truhla = window.Truhla || {};
         for (const [kde, nazev, yTop, zVnitr, zLic] of [['předních', 'Sloupek přední', Hp - ph, D - sz, D - pw], ['zadních', 'Sloupek zadní', Hz - ph, sz, pw]]) {
           const d1 = yTop - spod(zVnitr), d0 = yTop - spod(zLic);   // o kolik je vršek nad krokví: vnitřní hrana, líc pozednice
           if (d1 < 0.5) continue;
-          varovani.push(`Krokev zasahuje do vršku ${kde} sloupků přečnívajících za pozednici o ${sz - pw} mm – vršek srazit rovnoběžně s krokví (pod ${zaokr(stupne)}° od vodorovné): na vnitřní hraně o ${zaokr(d1)} mm, `
+          varuj('matPozednice', `Krokev zasahuje do vršku ${kde} sloupků přečnívajících za pozednici o ${sz - pw} mm – vršek srazit rovnoběžně s krokví (pod ${zaokr(stupne)}° od vodorovné): na vnitřní hraně o ${zaokr(d1)} mm, `
             + (d0 > 0.5 ? `u líce pozednice o ${zaokr(d0)} mm.` : `šikmina končí ${zaokr(d1 / Math.abs(tg))} mm od vnitřní hrany.`) + ' Nebo zvol pozednici aspoň tak širokou jako sloupek.');
           // ve 3D: rovina spodní hrany krokví (y − tg·z ≤ spod(0)); pod pozednicí je krokev výš, tam nic neubere
           dily.filter(d => d.nazev === nazev).forEach(d => d.boxy.forEach(bx => { bx.rez = [[0, 1, -tg, spod(0)]]; }));
         }
       }
-      if (stupne < 5) varovani.push(`Sklon střechy jen ${zaokr(stupne)}° – vlnitá krytina potřebuje aspoň cca 5–8°, rovná střecha jen s fólií nebo lepenkou na bednění.`);
-      if (stupne > 35) varovani.push(`Sklon ${zaokr(stupne)}° je na pultovou střechu dřevníku zbytečně strmý – zmenši rozdíl výšek nebo zvětši hloubku.`);
-      if (b < pw - 0.5) varovani.push(`Osedlání krokve omezeno (nejvýš třetina krokve) – na pozednici dosedá jen ${zaokr(b)} mm z ${pw} mm; zmenši sklon.`);
+      if (stupne < 5) varuj(['vyskaPredni', 'vyskaZadni'], `Sklon střechy jen ${zaokr(stupne)}° – vlnitá krytina potřebuje aspoň cca 5–8°, rovná střecha jen s fólií nebo lepenkou na bednění.`);
+      if (stupne > 35) varuj(['vyskaPredni', 'vyskaZadni', 'hloubka'], `Sklon ${zaokr(stupne)}° je na pultovou střechu dřevníku zbytečně strmý – zmenši rozdíl výšek nebo zvětši hloubku.`);
+      if (b < pw - 0.5) varuj(['vyskaPredni', 'vyskaZadni'], `Osedlání krokve omezeno (nejvýš třetina krokve) – na pozednici dosedá jen ${zaokr(b)} mm z ${pw} mm; zmenši sklon.`);
       const zA = -p.presahZadni, zB = D + p.presahPredni;
       const delkaK = (zB - zA) / cos;
       const okap = Math.min(spod(zA), spod(zB));
-      if (okap < 1000) varovani.push(`Okap (spodní hrana krokví na konci) je jen ${zaokr(okap)} mm nad zemí – zmenši přesah na nižší straně nebo zvyš nižší stranu.`);
-      if (delkaK > maxDelka(mK)) varovani.push(`Krokev ${zaokr(delkaK)} mm je delší než obchodní délka materiálu (${mK.delka} mm) – zvol delší materiál krokví nebo zmenši přesahy či hloubku.`);
+      if (okap < 1000) varuj(spod(zA) < spod(zB) ? ['presahZadni', 'vyskaZadni'] : ['presahPredni', 'vyskaPredni'], `Okap (spodní hrana krokví na konci) je jen ${zaokr(okap)} mm nad zemí – zmenši přesah na nižší straně nebo zvyš nižší stranu.`);
+      if (delkaK > maxDelka(mK)) varuj(['matKrokev', 'presahPredni', 'presahZadni', 'hloubka'], `Krokev ${zaokr(delkaK)} mm je delší než obchodní délka materiálu (${mK.delka} mm) – zvol delší materiál krokví nebo zmenši přesahy či hloubku.`);
       // bod v rovině krokví → [y, z]
       const P = (u, v) => [spod(zA) + u * sin + v * cos, zA + u * cos - v * sin];
       const strecha = (x0, x1, u0, u1, v0, v1) => {
@@ -325,7 +330,7 @@ window.Truhla = window.Truhla || {};
 
       // --- Čelní prkna na kolmá čela krokví (oba konce), závětrná prkna z boku na krajní krokve ---
       const v1 = kh + lt, v0 = v1 - cb;             // horní hrana lícuje s vrškem latí
-      if (cb < lt + 30) varovani.push(`Čelní a závětrné prkno (${cb} mm) je na krokev ${kh} mm s latí ${lt} mm úzké – zvol širší prkno.`);
+      if (cb < lt + 30) varuj('matCelo', `Čelní a závětrné prkno (${cb} mm) je na krokev ${kh} mm s latí ${lt} mm úzké – zvol širší prkno.`);
       const celo = smer === 'rovná' ? ['přední', 'zadní'] : tg > 0 ? ['přední – horní hrana', 'zadní – okap'] : ['přední – okap', 'zadní – horní hrana'];
       const poznC = 'přibít na čela krokví a na lať, spoje na krokvi';
       podelny(`Čelní prkno ${celo[1]}`, mC, -pb, L + 2 * pb, (x, l) => strecha(x, x + l, -ct, 0, v0, v1), { poznamka: poznC }, osyKrokvi, 'čelo krokve');
@@ -398,12 +403,12 @@ window.Truhla = window.Truhla || {};
         }
       }
 
-      napojene.forEach((kde, n) => varovani.push(`${n}: délka přesahuje obchodní délku řeziva – rozděleno na víc kusů se spojem na ${kde}.`));
+      napojene.forEach((kde, n) => varuj(matKlic(n), `${n}: délka přesahuje obchodní délku řeziva – rozděleno na víc kusů se spojem na ${kde}.`));
       // díly, které se nastavovat nedají
       dily.forEach(d => {
         const m = M.najdi(d.material);
-        if (m && d.delka > maxDelka(m) && !varovani.some(w => w.includes(d.nazev)))
-          varovani.push(`${d.nazev} ${d.delka} mm je delší než obchodní délka materiálu (${m.delka} mm) a nastavit se nedá – zvol delší materiál${/boku/.test(d.nazev) ? ' nebo menší hloubku' : ''}.`);
+        if (m && d.delka > maxDelka(m) && !varovani.some(w => (w.text || w).includes(d.nazev)))
+          varuj([matKlic(d.nazev)].concat(/boku/.test(d.nazev) ? ['hloubka'] : []), `${d.nazev} ${d.delka} mm je delší než obchodní délka materiálu (${m.delka} mm) a nastavit se nedá – zvol delší materiál${/boku/.test(d.nazev) ? ' nebo menší hloubku' : ''}.`);
       });
 
       // --- Výkresy čepů, dlabů a osedlání ---
